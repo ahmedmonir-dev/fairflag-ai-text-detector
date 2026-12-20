@@ -1,6 +1,7 @@
 # AI vs Human Text Detector
 
-Real-time text origin classifier: Linear SVM on TF-IDF and stylistic features, served by a Flask API.
+Real-time text origin classifier: Linear SVM on TF-IDF and stylistic features, served from a
+Cloudflare Worker, with a Flask API for local use.
 
 [![CI](https://github.com/3-bhd/AI-vs-Human-Text-Detector/actions/workflows/ci.yml/badge.svg)](https://github.com/3-bhd/AI-vs-Human-Text-Detector/actions/workflows/ci.yml)
 
@@ -8,118 +9,84 @@ Real-time text origin classifier: Linear SVM on TF-IDF and stylistic features, s
 
 ## Overview
 
-A deployed AI vs Human text classification system built around a lightweight Flask backend,
-a hybrid TF-IDF and stylistic feature representation, and a Linear SVM classifier.
+A deployed AI vs Human text classification system: a hybrid TF-IDF and stylistic feature
+representation, a Linear SVM with calibrated confidence, and a versioned training pipeline.
 
-Two clients, a command-line tool and a browser-based GUI, talk to the backend through REST
-endpoints for prediction, feedback submission and feedback download. User corrections are
-stored with the model version that produced the prediction, so they can be used to retrain
-the model offline.
-
-Live demo: https://ai-vs-human-text-detector-jnyw.onrender.com (free tier, the first request
-after a quiet period can take up to a minute while the server wakes up).
+- **Training (Python, scikit-learn):** one script trains, calibrates, evaluates and saves a new
+  model version, and only promotes it if it is not worse than the model in production.
+- **Serving (Cloudflare Workers, JavaScript):** the trained weights are exported to JSON and the
+  Worker computes the same features and scores. Tests check that the JavaScript scores equal
+  the Python scores to within 1e-9 (in practice about 1e-15).
+- **Feedback:** user corrections go to a Cloudflare D1 database, tagged with the model version,
+  and can be added to the next training run.
+- **Flask API:** the same endpoints in Python, for local development.
 
 ---
 
-## Model Performance
+## Model Performance (v2, production)
 
-| Metric | Score |
-|--------|-------|
-| Accuracy | 99.96% |
-| Macro-Precision | 99.96% |
-| Macro-Recall | 99.96% |
-| Macro-F1 | 99.96% |
-| ROC-AUC | 0.9999 |
-| PR-AUC | 0.9999 |
+Held-out 20% split: 92,846 essays, never used for training, feature selection, scaling or
+calibration. v1 is the original model, evaluated on the same essays.
 
-Evaluated on a held-out 20% split (92,846 essays) not used during training or feature selection.
+| Metric | v1 | v2 |
+|--------|----|----|
+| Accuracy | 99.963% | 99.966% |
+| Macro-F1 | 99.961% | 99.964% |
+| ROC-AUC | 0.99999 | 0.99999 |
+| False positive rate (human flagged as AI) | 0.019% | 0.019% |
+| False negative rate | 0.064% | 0.058% |
+| Expected calibration error | 7.8% | 0.02% |
+| Brier score | 0.0109 | 0.0003 |
+
+What changed in v2:
+- The stylistic-feature scaler is fit on the training split only (v1 fit it on every row,
+  including the test split).
+- Confidence is calibrated with Platt scaling, fitted on out-of-fold scores from the training
+  split. v1 reported a sigmoid of the SVM margin, which was off by about 8 points on average.
+- Everything is versioned in `artifacts/models/<version>/` with a model card.
 
 **Limits of these numbers.** The test split comes from the same dataset as the training data,
-so it measures in-distribution performance. Some of the strongest learned features are dataset
-artifacts (for example `student_name`, an anonymisation placeholder that only appears in the
-human essays), so accuracy on essays from other sources or newer AI models will be lower.
-The `confidence` value is a sigmoid of the SVM margin, not a calibrated probability.
-
----
-
-## Features
-
-- Real-time text classification via a Flask REST API
-- Browser-based GUI (HTML/JS) for predictions, confidence scores and feedback
-- Command-line client for local or remote testing and feedback submission
-- Feedback collection for offline retraining, tagged with the model version
-- One preprocessing module shared by training and serving, with tests that check they agree
-- Automated tests and a GitHub Actions CI pipeline on every push and pull request
-- Structured JSON logs with a request ID on every request
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| Backend | Python 3.13, Flask, gunicorn |
-| ML Model | Linear SVM (scikit-learn 1.7.2) |
-| Features | TF-IDF (20k chi-squared selected terms) + 7 stylistic numeric features |
-| Frontend | HTML, CSS, JavaScript |
-| Testing and CI | pytest, GitHub Actions |
-| Hosting | Render (auto-deploy from GitHub) |
+so it measures in-distribution performance. Essays from other sources or from newer AI models
+will score lower, and calibration only holds for text like the training data. The anonymisation
+placeholder `student_name` appears almost only in human essays; removing it from the 2,760 test
+essays that contain it changes no prediction, so the model does not depend on it, but other
+dataset artifacts may exist. An external test set is the next step.
 
 ---
 
 ## Repository Structure
 ```
-├── api_server.py              # Flask backend (prediction, feedback, admin download)
-├── inference_svm.py           # Feature pipeline and SVM inference
-├── preprocess_utils.py        # Text cleaning + numeric stylistic features
-├── train_linear_svm.py        # Final model training script
-├── cli_client.py              # Command-line client
-├── artifacts/                 # Saved vectorizer, scaler, selected terms, model
-├── static/index.html          # Browser-based GUI
-├── tests/                     # pytest suite (preprocessing, inference, API)
-├── .github/workflows/ci.yml   # CI: tests + server start check
-├── requirements.txt           # Pinned runtime dependencies
-├── requirements-dev.txt       # + pytest and requests
-├── .python-version            # 3.13
-└── Procfile                   # Production start command
+├── worker/                      # Cloudflare Worker (production)
+│   ├── src/index.js             #   routes, validation, D1 feedback, admin download
+│   ├── src/model.js             #   features + SVM + calibration in JavaScript
+│   ├── model/model.json         #   exported weights (generated, do not edit)
+│   ├── migrations/              #   D1 schema
+│   ├── test/                    #   parity tests against Python
+│   └── wrangler.toml
+├── training/
+│   ├── train.py                 # train, calibrate, evaluate, version, promote
+│   ├── export_for_worker.py     # model bundle -> worker/model/model.json
+│   └── package_v1.py            # one-off: original model -> bundle format
+├── artifacts/models/
+│   ├── CURRENT                  # name of the production version
+│   ├── v1/                      # original model
+│   └── v2/                      # current model + model_card.json (metrics, data hash)
+├── Cleaning.py                  # data cleaning + EDA -> data/AI_Human_Cleaned.csv
+├── model_bundle.py              # versioned model format, shared feature code
+├── preprocess_utils.py          # text cleaning + stylistic features
+├── inference_svm.py             # Python inference
+├── api_server.py                # Flask API (local development)
+├── cli_client.py                # command-line client
+├── static/index.html            # web page (served by both the Worker and Flask)
+├── tests/                       # pytest suite
+└── .github/workflows/ci.yml     # tests on every push; deploy to Cloudflare from main
 ```
 
 ---
 
-## Installation
-```bash
-pip install -r requirements-dev.txt
-```
+## Endpoints
 
-Dependencies are pinned. The saved artifacts were pickled with scikit-learn 1.7.2, so upgrade
-scikit-learn only together with retraining and re-saving the artifacts.
-
----
-
-## Configuration
-
-| Variable | Purpose | Default |
-|----------|---------|---------|
-| `ADMIN_KEY` | Secret for `/download-feedback`. If unset, the download is disabled. | unset |
-| `FEEDBACK_PATH` | Where feedback is stored. Point it at persistent storage in production, because the container disk is wiped on every redeploy. | `./feedback_store.csv` |
-| `ARTIFACTS_DIR` | Folder with the model artifacts | `./artifacts` |
-| `LOG_LEVEL` | Logging level | `INFO` |
-| `PORT` | Port for local runs | `8000` |
-
-Generate a key with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and set it
-in the hosting dashboard. Never commit it.
-
----
-
-## Running Locally
-
-### Start the backend
-```bash
-python api_server.py                 # development server
-gunicorn api_server:app --workers 2 --threads 2 --timeout 60 --preload   # production
-```
-
-### Endpoints
+Same on the Worker and on Flask.
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
@@ -127,35 +94,89 @@ gunicorn api_server:app --workers 2 --threads 2 --timeout 60 --preload   # produ
 | `/predict` | POST | `{"text": ...}`, 250 to 20,000 characters |
 | `/feedback` | POST | `{"text": ..., "true_label": "AI" or "Human"}` |
 | `/download-feedback` | GET | Feedback CSV; needs header `X-Admin-Key` |
-| `/health` | GET | Status, model name and model version |
+| `/health` | GET | Status and model version |
 
-Every response carries an `X-Request-ID` header. Errors return JSON with the request ID and
-no internal details; the details go to the server log under the same ID.
+Every response carries an `X-Request-ID` header. Errors return JSON with the request ID and no
+internal details; details go to the logs (one JSON line per request) under the same ID. The
+submitted text is never logged.
 
-### Command-line client
+---
+
+## Deploying to Cloudflare (free plan)
+
+One-time setup, from the `worker/` folder:
+
 ```bash
-python cli_client.py
-API_BASE=https://ai-vs-human-text-detector-jnyw.onrender.com python cli_client.py
+npm install
+npx wrangler login                                   # opens the browser
+npx wrangler d1 create detector-feedback             # copy the database_id into wrangler.toml
+npx wrangler d1 migrations apply detector-feedback --remote
+npx wrangler secret put ADMIN_KEY                    # paste a long random key
+npx wrangler deploy
 ```
 
-### Tests
+Generate a key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+
+**Automatic deploys:** add two repository secrets on GitHub, `CLOUDFLARE_API_TOKEN` (a token
+made from the "Edit Cloudflare Workers" template, plus D1 edit permission) and
+`CLOUDFLARE_ACCOUNT_ID`. Every push to `main` then runs the Python and Worker tests and, only if
+both pass, applies database migrations and deploys.
+
+**Rollback:** redeploy an earlier commit, or point `artifacts/models/CURRENT` at the previous
+version, run `python training/export_for_worker.py` and push.
+
+---
+
+## Training a new version
+
 ```bash
-python -m pytest -q
+pip install -r requirements-dev.txt
+python Cleaning.py                                   # data/AI_Human.csv -> data/AI_Human_Cleaned.csv
+python training/train.py --version v3                # train, calibrate, evaluate, save
+python training/train.py --version v3 --feedback feedback_store.csv --promote
+python training/export_for_worker.py                 # refresh the Worker's model.json
 ```
 
-The suite checks that the saved artifacts load and match each other, that predictions match
-recorded outputs, that training and serving features agree, and the API's validation,
-error handling and admin authentication.
+`train.py` uses the same split as every earlier version (80/20, stratified, `random_state=42`),
+so versions are compared on the same test essays. Feedback rows only ever go into the training
+split: rows that match a test essay are dropped, and rows that match a training essay replace its
+label. With `--promote`, `CURRENT` is updated only if the new model's accuracy and ROC-AUC are
+not worse than production beyond a small tolerance. A run takes about 7 minutes and 5 GB of RAM.
+
+Dependencies are pinned. The saved models were pickled with scikit-learn 1.7.2, so upgrade
+scikit-learn only together with retraining.
+
+---
+
+## Running locally
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q                                  # Python tests
+cd worker && npm install && npm test                 # JavaScript parity tests
+npx wrangler dev                                     # Worker on http://localhost:8787 (local D1)
+python api_server.py                                 # or the Flask API on http://localhost:8000
+```
+
+For `wrangler dev`, put `ADMIN_KEY="something"` in `worker/.dev.vars` and run
+`npx wrangler d1 migrations apply detector-feedback --local` once.
+
+Flask configuration: `ADMIN_KEY`, `FEEDBACK_PATH` (default `./feedback_store.csv`),
+`MODEL_VERSION` (serve a version other than `CURRENT`), `LOG_LEVEL`, `PORT`.
+
+Command-line client: `python cli_client.py`, or
+`API_BASE=https://<your-worker>.workers.dev python cli_client.py`.
 
 ---
 
 ## How It Works
 
-1. User submits text via GUI or CLI
-2. Backend applies preprocessing: lowercasing, URL/HTML/email removal, whitespace normalization
-3. Hybrid feature vector is built: TF-IDF (20k chi-squared selected terms) + 7 stylistic features
-4. Linear SVM produces the prediction, decision margin and confidence score
-5. User can submit a corrected label, stored with the model version for offline retraining
+1. Text is cleaned: lowercasing, HTML/URL/email removal, whitespace normalization
+2. TF-IDF over unigrams and bigrams (30k vocabulary, 20k kept by chi-squared selection)
+3. 7 stylistic features (stopword ratio, sentence count, punctuation ratio, ...) standardized
+   and weighted 0.3
+4. Linear SVM margin, then Platt calibration to a probability
+5. Users can submit a corrected label, stored with the model version for the next training run
 
 ---
 
