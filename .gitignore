@@ -8,4 +8,12 @@ feedback_store.csv
 # Large training files stay local
 *.npz
 *.npy
+# ...except the files of versioned models
+!artifacts/models/**/*.npy
 data/
+# Pipeline outputs (regenerable)
+artifacts/eda/
+artifacts/phase3_results/
+artifacts/TFIDF_Preview_small.csv
+artifacts/numeric_feature_names_selected.csv
+_transfer/
