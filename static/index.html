@@ -329,7 +329,7 @@
   </div>
 
   <script>
-    const API_BASE = ""; // same origin (http://localhost:8000 or Railway URL)
+    const API_BASE = ""; // same origin (Cloudflare Worker, or Flask on localhost:8000)
 
     const inputText = document.getElementById("inputText");
     const detectBtn = document.getElementById("detectBtn");
@@ -361,7 +361,7 @@
         if (!res.ok) throw new Error("Server not OK");
         const data = await res.json();
         healthDot.style.background = "#22c55e";
-        healthText.textContent = "Online: " + (data.model || "model");
+        healthText.textContent = "Online: model " + (data.model_version || data.model || "");
       } catch (e) {
         healthDot.style.background = "#f97373";
         healthText.textContent = "Offline";
