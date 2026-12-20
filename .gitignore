@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.env
+feedback_store.csv
+# Large training files stay local
+*.npz
+*.npy
+data/

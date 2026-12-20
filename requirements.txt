@@ -1,7 +1,10 @@
-flask
-gunicorn
-numpy
-pandas
-scikit-learn
-scipy
-joblib
+# Pinned: the saved model, vectorizer and scaler were pickled with
+# scikit-learn 1.7.2. Loading them with another version can change results or
+# fail, so upgrade only together with retraining and re-saving the artifacts.
+scikit-learn==1.7.2
+numpy==2.3.5
+scipy==1.16.3
+pandas==2.3.3
+joblib==1.5.2
+flask==3.1.2
+gunicorn==23.0.0
