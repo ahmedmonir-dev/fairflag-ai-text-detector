@@ -13,7 +13,7 @@ directory = "../static"
 [[d1_databases]]
 binding = "DB"
 database_name = "detector-feedback"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "REPLACE_WITH_DATABASE_ID"  # from: npx wrangler d1 create detector-feedback
 migrations_dir = "migrations"
 
 # Keep the JSON logs searchable in the dashboard (Workers Logs).
