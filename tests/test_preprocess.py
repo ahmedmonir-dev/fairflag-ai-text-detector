@@ -1,7 +1,7 @@
 import numpy as np
 
 from preprocess_utils import NUMERIC_COLS, clean_text, compute_numeric_features
-from inference_svm import NUMERIC_KEEP
+from model_bundle import NUMERIC_KEEP
 
 
 def test_clean_text_normalises():

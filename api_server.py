@@ -5,7 +5,7 @@ Flask backend API for the AI vs Human text detector.
 Endpoints
 ---------
 GET  /health
-    -> status, model name and model version.
+    -> status, model name, model version and whether it is calibrated.
 
 GET  /
     -> serves the HTML client (static/index.html).
@@ -16,6 +16,7 @@ POST /predict
          "label_raw": 0|1,
          "score": float,
          "confidence": float,
+         "calibrated": bool,
          "model_version": str }
 
 POST /feedback
@@ -32,6 +33,7 @@ ADMIN_KEY       secret for /download-feedback. Never hardcode it.
 FEEDBACK_PATH   where feedback is stored (default: ./feedback_store.csv).
                 On Render/Railway the default location is wiped on every
                 redeploy, so point it at a persistent disk.
+MODEL_VERSION   serve this version instead of artifacts/models/CURRENT (rollback).
 LOG_LEVEL       INFO by default.
 PORT            port for `python api_server.py` (default 8000).
 """
@@ -274,7 +276,8 @@ def predict():
         "prediction": label_human,        # "AI-generated" or "Human-written"
         "label_raw": int(pred_raw),       # 1 = AI, 0 = Human
         "score": float(score),            # SVM margin
-        "confidence": float(confidence),  # sigmoid of the margin, not calibrated
+        "confidence": float(confidence),  # probability of the predicted class
+        "calibrated": MODEL["calibrated"],
         "model_version": MODEL["model_version"],
     }), 200
 

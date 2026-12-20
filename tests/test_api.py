@@ -13,7 +13,7 @@ def test_health(client):
     body = r.get_json()
     assert body["status"] == "ok"
     assert body["model"] == "linear_svm_combo"
-    assert len(body["model_version"]) == 12
+    assert body["model_version"] == api_server.MODEL["model_version"]
 
 
 def test_request_id_is_returned_and_reused(client):
