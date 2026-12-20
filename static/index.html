@@ -315,14 +315,13 @@
           </button>
           <div id="adminPanel" class="admin-panel">
             <div class="admin-row">
-              <span class="admin-label">Admin password:</span>
-              <input type="password" id="adminPassword" placeholder="••••" />
-              <button id="adminUnlockBtn" type="button">Unlock</button>
-              <button id="downloadCsvBtn" type="button" style="display:none;">
+              <span class="admin-label">Admin key:</span>
+              <input type="password" id="adminPassword" placeholder="Admin key" autocomplete="off" />
+              <button id="downloadCsvBtn" type="button">
                 Download feedback CSV
               </button>
             </div>
-            <div class="admin-note">Default password for demo: 1234</div>
+            <div class="admin-note">The key is checked by the server (ADMIN_KEY environment variable).</div>
             <span id="adminStatus" class="status"></span>
           </div>
         </div>
@@ -351,13 +350,10 @@
     const adminToggleBtn = document.getElementById("adminToggleBtn");
     const adminPanel = document.getElementById("adminPanel");
     const adminPassword = document.getElementById("adminPassword");
-    const adminUnlockBtn = document.getElementById("adminUnlockBtn");
     const downloadCsvBtn = document.getElementById("downloadCsvBtn");
     const adminStatus = document.getElementById("adminStatus");
 
     let lastText = "";     // last text sent to /predict
-    let adminUnlocked = false;
-    let adminKey = "";     // store the correct password once entered
 
     async function checkHealth() {
       try {
@@ -417,8 +413,8 @@
         return;
       }
 
-      if (text.length < 100) {
-        showError("Please provide at least 100 characters for a meaningful prediction.");
+      if (text.length < 250) {
+        showError("Please provide at least 250 characters for a meaningful prediction.");
         return;
       }
 
@@ -503,43 +499,43 @@
       }
     }
 
-    function handleUnlockAdmin() {
+    // The key never lives in this page: the server checks it and the page
+    // only forwards what the admin typed, in a header (not in the URL).
+    async function handleDownloadCsv() {
       clearError();
-      adminStatus.textContent = "";
-
-      const pwd = adminPassword.value.trim();
-      if (!pwd) {
-        adminStatus.textContent = "Please enter the admin password.";
+      const key = adminPassword.value.trim();
+      if (!key) {
+        adminStatus.textContent = "Please enter the admin key.";
         return;
       }
-
-      if (pwd === "1234") {
-        adminUnlocked = true;
-        adminKey = pwd;
-        adminStatus.textContent = "Admin unlocked. You can now download the feedback CSV.";
-        downloadCsvBtn.style.display = "inline-flex";
-      } else {
-        adminUnlocked = false;
-        adminKey = "";
-        downloadCsvBtn.style.display = "none";
-        adminStatus.textContent = "Wrong password.";
+      adminStatus.textContent = "Downloading...";
+      try {
+        const res = await fetch(API_BASE + "/download-feedback", {
+          headers: { "X-Admin-Key": key }
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          adminStatus.textContent = data.error || "Download failed.";
+          return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "feedback_store.csv";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        adminStatus.textContent = "Downloaded.";
+      } catch (err) {
+        adminStatus.textContent = "Failed to contact the server.";
       }
-    }
-
-    function handleDownloadCsv() {
-      if (!adminUnlocked || !adminKey) {
-        adminStatus.textContent = "Admin is not unlocked.";
-        return;
-      }
-      // Trigger a file download from /download-feedback with the admin key
-      const url = API_BASE + "/download-feedback?key=" + encodeURIComponent(adminKey);
-      window.location.href = url;
     }
 
     detectBtn.addEventListener("click", handleDetect);
     sendFeedbackBtn.addEventListener("click", handleFeedback);
     adminToggleBtn.addEventListener("click", toggleAdminPanel);
-    adminUnlockBtn.addEventListener("click", handleUnlockAdmin);
     downloadCsvBtn.addEventListener("click", handleDownloadCsv);
 
     inputText.addEventListener("keydown", (e) => {

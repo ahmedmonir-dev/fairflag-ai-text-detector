@@ -5,88 +5,233 @@ Flask backend API for the AI vs Human text detector.
 Endpoints
 ---------
 GET  /health
-    → simple status + model name.
+    -> status, model name and model version.
 
 GET  /
-    → serves the HTML client (static/index.html).
+    -> serves the HTML client (static/index.html).
 
 POST /predict
     JSON: { "text": "<string>" }
-    → { "prediction": "AI-generated"|"Human-written",
+    -> { "prediction": "AI-generated"|"Human-written",
          "label_raw": 0|1,
          "score": float,
-         "confidence": float }
+         "confidence": float,
+         "model_version": str }
 
 POST /feedback
     JSON: { "text": "<string>", "true_label": 0|1|"AI"|"Human"|"AI-generated"|"Human-written" }
-    → stores feedback in feedback_store.csv (used later for retraining).
+    -> stores the correction in the feedback CSV for later retraining.
 
-GET /download-feedback?key=1234
-    → downloads feedback_store.csv as an attachment
-      (simple admin password: 1234).
+GET /download-feedback
+    Header: X-Admin-Key: <value of the ADMIN_KEY environment variable>
+    -> downloads the feedback CSV. Disabled (503) when ADMIN_KEY is not set.
+
+Configuration (environment variables)
+-------------------------------------
+ADMIN_KEY       secret for /download-feedback. Never hardcode it.
+FEEDBACK_PATH   where feedback is stored (default: ./feedback_store.csv).
+                On Render/Railway the default location is wiped on every
+                redeploy, so point it at a persistent disk.
+LOG_LEVEL       INFO by default.
+PORT            port for `python api_server.py` (default 8000).
 """
 
-from flask import Flask, request, jsonify, send_file
-from pathlib import Path
-from datetime import datetime
 import csv
+import hmac
+import json
+import logging
 import os
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
 
-from inference_svm import predict_text  # uses vectorizer, scaler, SVM, etc.
+from flask import Flask, g, jsonify, request, send_file
+from werkzeug.exceptions import HTTPException
 
-# ---------- App + paths ----------
+from inference_svm import model_info, predict_text
 
-# Explicit static folder so "/" can serve index.html
+try:  # file locking across gunicorn worker processes (Linux/macOS)
+    import fcntl
+except ImportError:  # Windows: fall back to the in-process lock only
+    fcntl = None
+
+
+# ---------- Logging ----------
+
+class JsonFormatter(logging.Formatter):
+    """One JSON object per line, so a log platform can search and filter."""
+
+    def format(self, record):
+        entry = {
+            "time": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        for key in ("request_id", "path", "method", "status", "duration_ms",
+                    "prediction", "model_version"):
+            if hasattr(record, key):
+                entry[key] = getattr(record, key)
+        if record.exc_info:
+            entry["exception"] = self.formatException(record.exc_info)
+        return json.dumps(entry)
+
+
+def _configure_logging():
+    handler = logging.StreamHandler()
+    handler.setFormatter(JsonFormatter())
+    root = logging.getLogger()
+    root.handlers[:] = [handler]
+    root.setLevel(os.environ.get("LOG_LEVEL", "INFO").upper())
+
+
+_configure_logging()
+logger = logging.getLogger("api")
+
+
+# ---------- App, paths, limits ----------
+
 app = Flask(__name__, static_folder="static")
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-FEEDBACK_PATH = PROJECT_ROOT / "feedback_store.csv"
+FEEDBACK_PATH = Path(os.environ.get("FEEDBACK_PATH", PROJECT_ROOT / "feedback_store.csv"))
 
-# Simple admin password for downloading feedback
-ADMIN_PASSWORD = "1234"
+MIN_TEXT_CHARS = 250
+MAX_TEXT_CHARS = 20_000                         # about 3,000 words
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024   # reject bodies over 256 KB
+
+_feedback_lock = threading.Lock()
+
+# Load the model at startup (not on the first user request), so a broken
+# artifact fails the deploy instead of the first user.
+MODEL = model_info()
+
+
+def _admin_key():
+    """Read at request time so the key can be rotated without a code change."""
+    return os.environ.get("ADMIN_KEY", "")
+
+
+# ---------- Request IDs and access logs ----------
+
+@app.before_request
+def _start_request():
+    # Reuse the caller's ID if it sent one, so one request can be traced
+    # across services; otherwise make a new one.
+    g.request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+    g.start = time.perf_counter()
+
+
+@app.after_request
+def _finish_request(response):
+    response.headers["X-Request-ID"] = g.get("request_id", "")
+    duration_ms = round((time.perf_counter() - g.get("start", time.perf_counter())) * 1000, 1)
+    # Never log the submitted text: it can contain personal data.
+    logger.info(
+        "request",
+        extra={
+            "request_id": g.get("request_id"),
+            "method": request.method,
+            "path": request.path,
+            "status": response.status_code,
+            "duration_ms": duration_ms,
+        },
+    )
+    return response
+
+
+def _error(message, status):
+    return jsonify({"error": message, "request_id": g.get("request_id")}), status
+
+
+@app.errorhandler(HTTPException)
+def _http_error(e):
+    # JSON for 404, 405, 413 ... instead of Flask's HTML pages.
+    return _error(e.description, e.code)
+
+
+@app.errorhandler(Exception)
+def _unexpected_error(e):
+    # Full details go to the log; the client only gets the request ID.
+    logger.exception("unhandled error", extra={"request_id": g.get("request_id")})
+    return _error("Internal server error.", 500)
 
 
 # ---------- Helpers ----------
 
 def _normalize_true_label(raw):
     """
-    Convert various user labels into 0/1.
+    Convert various user labels into 0/1 (1 = AI).
 
-    Accepts:
-      0, 1,
-      "0", "1",
-      "ai", "AI", "AI-generated",
-      "human", "Human", "Human-written"
-
-    Returns:
-      0 or 1, or raises ValueError on invalid input.
+    Accepts 0, 1, "0", "1", "ai", "AI-generated", "human", "Human-written"
+    (any case). Raises ValueError otherwise.
     """
+    if isinstance(raw, bool):
+        raise ValueError(f"Invalid true_label: {raw!r}")
     if isinstance(raw, (int, float)) and raw in (0, 1):
         return int(raw)
-
     if isinstance(raw, str):
         s = raw.strip().lower()
         if s in {"0", "human", "human-written"}:
             return 0
         if s in {"1", "ai", "ai-generated"}:
             return 1
-
     raise ValueError(f"Invalid true_label: {raw!r}")
+
+
+def _read_text_field(data, max_chars=MAX_TEXT_CHARS):
+    """Validate the 'text' field. Returns (text, None) or (None, error response)."""
+    text = data.get("text")
+    if text is None:
+        return None, _error("Invalid input: 'text' field is required.", 400)
+    if not isinstance(text, str):
+        return None, _error("Invalid input: 'text' must be a string.", 400)
+    text = text.strip()
+    if not text:
+        return None, _error("Invalid input: 'text' cannot be empty.", 400)
+    if len(text) > max_chars:
+        return None, _error(
+            f"Input too long: please provide at most {max_chars} characters.", 400
+        )
+    return text, None
+
+
+def _json_body():
+    if not request.is_json:
+        return None, _error("Invalid request: expected JSON body.", 400)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return None, _error("Invalid JSON: expected an object.", 400)
+    return data, None
 
 
 def _append_feedback(text: str, true_label: int):
     """
-    Append one row of feedback to feedback_store.csv
-    with columns: timestamp, true_label, text
+    Append one row (timestamp, true_label, model_version, text) to the CSV.
+
+    The thread lock covers threads in one worker; fcntl.flock covers several
+    gunicorn worker processes writing to the same file.
     """
-    new_file = not FEEDBACK_PATH.exists()
-    with FEEDBACK_PATH.open("a", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        if new_file:
-            writer.writerow(["timestamp", "true_label", "text"])
-        writer.writerow(
-            [datetime.utcnow().isoformat(timespec="seconds"), true_label, text]
-        )
+    FEEDBACK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with _feedback_lock, FEEDBACK_PATH.open("a", newline="", encoding="utf-8") as f:
+        if fcntl:
+            fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            writer = csv.writer(f)
+            if f.tell() == 0:
+                writer.writerow(["timestamp", "true_label", "model_version", "text"])
+            writer.writerow([
+                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                true_label,
+                MODEL["model_version"],
+                text,
+            ])
+            f.flush()
+        finally:
+            if fcntl:
+                fcntl.flock(f, fcntl.LOCK_UN)
 
 
 # ---------- Routes ----------
@@ -100,149 +245,78 @@ def index():
 @app.route("/health", methods=["GET"])
 def health():
     """Lightweight health check endpoint."""
-    return jsonify(
-        {
-            "status": "ok",
-            "model": "linear_svm_combo",
-            "message": "Backend is running.",
-        }
-    )
+    return jsonify({"status": "ok", **MODEL, "message": "Backend is running."})
 
 
 @app.route("/predict", methods=["POST"])
 def predict():
-    """
-    Main prediction endpoint.
-
-    Expects JSON:
-      { "text": "<user text>" }
-    """
-    if not request.is_json:
-        return (
-            jsonify({"error": "Invalid request: expected JSON body."}),
-            400,
+    data, err = _json_body()
+    if err:
+        return err
+    text, err = _read_text_field(data)
+    if err:
+        return err
+    if len(text) < MIN_TEXT_CHARS:
+        return _error(
+            f"Input too short: please provide at least {MIN_TEXT_CHARS} characters.", 400
         )
 
-    data = request.get_json(silent=True)
-    if data is None:
-        return jsonify({"error": "Invalid JSON."}), 400
-
-    text = data.get("text", None)
-
-    if text is None:
-        return jsonify({"error": "Invalid input: 'text' field is required."}), 400
-
-    if not isinstance(text, str):
-        return jsonify({"error": "Invalid input: 'text' must be a string."}), 400
-
-    cleaned = text.strip()
-    if len(cleaned) == 0:
-        return jsonify({"error": "Invalid input: 'text' cannot be empty."}), 400
-
-    # Length constraint: at least 250 characters
-    if len(cleaned) < 250:
-        return (
-            jsonify(
-                {
-                    "error": "Input too short: please provide at least 250 characters."
-                }
-            ),
-            400,
-        )
-
-    try:
-        pred_raw, label_human, score, confidence = predict_text(cleaned)
-    except Exception as e:
-        # Log error server-side in real deployment; here we just return generic error
-        return (
-            jsonify(
-                {
-                    "error": "Internal error while running prediction.",
-                    "details": str(e),
-                }
-            ),
-            500,
-        )
-
-    # Build response
-    resp = {
-        "prediction": label_human,      # "AI-generated" or "Human-written"
-        "label_raw": int(pred_raw),     # 1 or 0
-        "score": float(score),          # SVM margin
-        "confidence": float(confidence) # 0.0–1.0
-    }
-
-    return jsonify(resp), 200
+    pred_raw, label_human, score, confidence = predict_text(text)
+    logger.info(
+        "prediction",
+        extra={
+            "request_id": g.request_id,
+            "prediction": int(pred_raw),
+            "model_version": MODEL["model_version"],
+        },
+    )
+    return jsonify({
+        "prediction": label_human,        # "AI-generated" or "Human-written"
+        "label_raw": int(pred_raw),       # 1 = AI, 0 = Human
+        "score": float(score),            # SVM margin
+        "confidence": float(confidence),  # sigmoid of the margin, not calibrated
+        "model_version": MODEL["model_version"],
+    }), 200
 
 
 @app.route("/feedback", methods=["POST"])
 def feedback():
-    """
-    Feedback endpoint for online learning.
-
-    Expects JSON:
-      {
-        "text": "<same text the model saw>",
-        "true_label": 0|1|"AI"|"Human"|...
-      }
-
-    Stores feedback in feedback_store.csv for future retraining.
-    """
-    if not request.is_json:
-        return (
-            jsonify({"error": "Invalid request: expected JSON body."}),
-            400,
-        )
-
-    data = request.get_json(silent=True)
-    if data is None:
-        return jsonify({"error": "Invalid JSON."}), 400
-
-    text = data.get("text", None)
-    true_label_raw = data.get("true_label", None)
-
-    if text is None or not isinstance(text, str) or not text.strip():
-        return jsonify({"error": "Field 'text' is required and must be non-empty."}), 400
-
-    if true_label_raw is None:
-        return jsonify({"error": "Field 'true_label' is required."}), 400
-
+    """Store a user's correction for future retraining."""
+    data, err = _json_body()
+    if err:
+        return err
+    text, err = _read_text_field(data)
+    if err:
+        return err
+    if data.get("true_label") is None:
+        return _error("Field 'true_label' is required.", 400)
     try:
-        true_label = _normalize_true_label(true_label_raw)
+        true_label = _normalize_true_label(data["true_label"])
     except ValueError as e:
-        return jsonify({"error": str(e)}), 400
+        return _error(str(e), 400)
 
-    try:
-        _append_feedback(text.strip(), true_label)
-    except Exception as e:
-        return (
-            jsonify(
-                {"error": "Failed to store feedback.", "details": str(e)}
-            ),
-            500,
-        )
-
+    _append_feedback(text, true_label)
     return jsonify({"status": "ok", "message": "Feedback stored."}), 200
 
 
 @app.route("/download-feedback", methods=["GET"])
 def download_feedback():
     """
-    Admin endpoint to download the feedback CSV.
-
-    Requires query parameter:
-      ?key=1234
-
-    If the key is wrong, returns 403.
-    If the file doesn't exist, returns 404.
-    Otherwise, returns the CSV as an attachment.
+    Admin download of the feedback CSV.
+    The key is sent in the X-Admin-Key header (not the URL, where it would end
+    up in browser history and server logs) and compared in constant time.
     """
-    key = request.args.get("key", "")
-    if key != ADMIN_PASSWORD:
-        return jsonify({"error": "Unauthorized: invalid admin key."}), 403
+    expected = _admin_key()
+    if not expected:
+        return _error("Admin download is disabled: ADMIN_KEY is not configured.", 503)
+
+    given = request.headers.get("X-Admin-Key", "")
+    if not hmac.compare_digest(given.encode(), expected.encode()):
+        logger.warning("rejected admin key", extra={"request_id": g.request_id})
+        return _error("Unauthorized: invalid admin key.", 403)
 
     if not FEEDBACK_PATH.exists():
-        return jsonify({"error": "No feedback file found."}), 404
+        return _error("No feedback file found.", 404)
 
     return send_file(
         FEEDBACK_PATH,
@@ -252,9 +326,8 @@ def download_feedback():
     )
 
 
-# ---------- Main ----------
+# ---------- Main (local development only; production uses gunicorn) ----------
 
 if __name__ == "__main__":
-    # Use dynamic PORT for Railway (fallback to 8000 for local dev)
     port = int(os.environ.get("PORT", 8000))
     app.run(host="0.0.0.0", port=port)

@@ -16,10 +16,13 @@ Features:
     - Optionally collects user feedback and sends it to /feedback for online learning.
 """
 
+import os
 import sys
+
 import requests
 
-API_BASE = "http://localhost:8000"
+# Point at the deployed server with: API_BASE=https://... python cli_client.py
+API_BASE = os.environ.get("API_BASE", "http://localhost:8000").rstrip("/")
 
 
 def call_predict(text: str):
