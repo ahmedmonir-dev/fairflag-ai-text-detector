@@ -1,28 +1,45 @@
 # inference_svm.py
 """
-Interactive SVM inference script.
+SVM inference for the AI vs Human text detector.
 
-Run:
-    python inference_svm.py
-Then you will be prompted to enter text.
+The artifacts (TF-IDF vectorizer, numeric scaler, Linear SVM and the list of
+chi-squared selected terms) are loaded once, the first time they are needed,
+and reused for every request.
+
+Run directly for a quick check:
+    python inference_svm.py "some text to classify"
 """
+
+import hashlib
+import logging
+import os
+import sys
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pathlib import Path
-from scipy.sparse import csr_matrix, hstack
 from joblib import load
-from preprocess_utils import clean_text, compute_numeric_features, NUMERIC_COLS
+from scipy.sparse import csr_matrix, hstack
 
+from preprocess_utils import NUMERIC_COLS, clean_text, compute_numeric_features
+
+logger = logging.getLogger(__name__)
 
 # ======== PATHS ========
-ART = Path("artifacts")
+# Resolved from this file's folder, so the app works whatever the working
+# directory is. ARTIFACTS_DIR can point somewhere else (for example a mounted
+# disk with a newer model).
+PROJECT_ROOT = Path(__file__).resolve().parent
+ART = Path(os.environ.get("ARTIFACTS_DIR", PROJECT_ROOT / "artifacts"))
 MODEL_DIR = ART / "models"
 
 TFIDF_PATH = ART / "tfidf_vectorizer_small.pkl"
 SCALER_PATH = ART / "numeric_scaler.pkl"
 MODEL_PATH = MODEL_DIR / "linear_svm_combo.joblib"
 TFIDF_SELECTED_TERMS_PATH = ART / "tfidf_selected_terms.csv"
+
+MODEL_NAME = "linear_svm_combo"
 
 # Same 7 numeric features used in TFIDF.py
 NUMERIC_KEEP = [
@@ -38,109 +55,111 @@ NUMERIC_KEEP = [
 NUMERIC_WEIGHT = 0.30  # same weighting as TFIDF.py
 
 
-# ======== LOAD ARTIFACTS ========
-print("Loading TF-IDF vectorizer...")
-vectorizer = load(TFIDF_PATH)
-
-print("Loading numeric scaler...")
-scaler = load(SCALER_PATH)
-
-print("Loading SVM model...")
-clf = load(MODEL_PATH)
-
-# Map numeric names to indices (15 numeric features)
-numeric_index_map = {name: i for i, name in enumerate(NUMERIC_COLS)}
-selected_numeric_indices = [numeric_index_map[f] for f in NUMERIC_KEEP]
+def _file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
-# --- Load χ²-selected TF-IDF terms ---
-print("Loading χ²-selected TF-IDF terms...")
-selected_terms_df = pd.read_csv(TFIDF_SELECTED_TERMS_PATH)
-selected_terms = selected_terms_df["term"].astype(str).tolist()
-print(f"Selected terms: {len(selected_terms)}")
+@lru_cache(maxsize=1)
+def load_artifacts():
+    """Load every artifact once and return them in a dict."""
+    logger.info("Loading model artifacts from %s", ART)
+    vectorizer = load(TFIDF_PATH)
+    scaler = load(SCALER_PATH)
+    clf = load(MODEL_PATH)
 
-# Build mapping term -> index
-vocab = vectorizer.vocabulary_
-tfidf_selected_indices = []
-missing_terms = []
+    numeric_index_map = {name: i for i, name in enumerate(NUMERIC_COLS)}
+    selected_numeric_indices = [numeric_index_map[f] for f in NUMERIC_KEEP]
 
-for term in selected_terms:
-    idx = vocab.get(term)
-    if idx is None:
-        missing_terms.append(term)
-    else:
-        tfidf_selected_indices.append(idx)
+    selected_terms = (
+        pd.read_csv(TFIDF_SELECTED_TERMS_PATH)["term"].astype(str).tolist()
+    )
+    vocab = vectorizer.vocabulary_
+    tfidf_selected_indices = [vocab[t] for t in selected_terms if t in vocab]
+    missing = len(selected_terms) - len(tfidf_selected_indices)
+    if missing:
+        logger.warning("%d selected terms are missing from the vocabulary", missing)
 
-if missing_terms:
-    print(f"WARNING: {len(missing_terms)} missing terms from vocabulary.")
+    expected = len(tfidf_selected_indices) + len(selected_numeric_indices)
+    if getattr(clf, "n_features_in_", expected) != expected:
+        raise RuntimeError(
+            f"Model expects {clf.n_features_in_} features, "
+            f"pipeline builds {expected}. Artifacts do not match."
+        )
 
-print(f"Using {len(tfidf_selected_indices)} TF-IDF indices after χ² feature alignment.")
+    # Short fingerprint of the model file, so logs and /health say exactly
+    # which model answered.
+    model_version = _file_sha256(MODEL_PATH)[:12]
+    logger.info(
+        "Model %s loaded: %d TF-IDF terms + %d numeric features, version %s",
+        MODEL_NAME,
+        len(tfidf_selected_indices),
+        len(selected_numeric_indices),
+        model_version,
+    )
+
+    return {
+        "vectorizer": vectorizer,
+        "scaler": scaler,
+        "clf": clf,
+        "tfidf_selected_indices": tfidf_selected_indices,
+        "selected_numeric_indices": selected_numeric_indices,
+        "model_version": model_version,
+    }
+
+
+def model_info() -> dict:
+    a = load_artifacts()
+    return {"model": MODEL_NAME, "model_version": a["model_version"]}
 
 
 # ======== FEATURE PIPELINE ========
 def featurize_texts(text_list):
     """
-    Convert texts → final combined features:
-    TF-IDF (20000 dims) + Numeric (7 dims)
+    Convert raw texts into the final feature matrix:
+    TF-IDF (20,000 chi-squared selected terms) + 7 weighted numeric features.
     """
+    a = load_artifacts()
     cleaned = [clean_text(t) for t in text_list]
 
-    # full TF-IDF vector
-    X_tfidf_full = vectorizer.transform(cleaned)
+    X_tfidf = a["vectorizer"].transform(cleaned)[:, a["tfidf_selected_indices"]]
 
-    # χ²-selected subset
-    X_tfidf = X_tfidf_full[:, tfidf_selected_indices]
+    # compute_numeric_features cleans the text itself and needs the RAW text
+    # for the uppercase features (passing cleaned text made upper_count 0).
+    raw_numeric = np.vstack([compute_numeric_features(t) for t in text_list])
+    scaled_numeric = a["scaler"].transform(raw_numeric)
+    selected_numeric = scaled_numeric[:, a["selected_numeric_indices"]] * NUMERIC_WEIGHT
 
-    # numeric features
-    raw_numeric = np.vstack([compute_numeric_features(t) for t in cleaned])
-    scaled_numeric = scaler.transform(raw_numeric)
-    selected_numeric = scaled_numeric[:, selected_numeric_indices]
-    selected_numeric *= NUMERIC_WEIGHT
-
-    # sparse numeric
-    X_num = csr_matrix(selected_numeric)
-
-    # final feature vector
-    return hstack([X_tfidf, X_num], format="csr")
+    return hstack([X_tfidf, csr_matrix(selected_numeric)], format="csr")
 
 
 def predict_text(text):
     """
     Returns:
-      pred        -> 0/1
+      pred        -> 0/1 (1 = AI-generated)
       label       -> human-readable label
-      score       -> SVM margin
-      confidence  -> logistic(score)
+      score       -> SVM margin (positive = AI)
+      confidence  -> sigmoid of the margin. This is a squashed margin, not a
+                     calibrated probability.
     """
+    a = load_artifacts()
     X = featurize_texts([text])
 
-    # margin score
-    score = clf.decision_function(X)[0]
+    score = float(a["clf"].decision_function(X)[0])
+    pred = int(a["clf"].predict(X)[0])
 
-    # predicted label
-    pred = clf.predict(X)[0]
-
-    # convert margin → pseudo-probability
     prob_ai = 1.0 / (1.0 + np.exp(-score))
-    confidence = prob_ai if pred == 1 else (1 - prob_ai)
+    confidence = float(prob_ai if pred == 1 else 1.0 - prob_ai)
 
     label = "AI-generated" if pred == 1 else "Human-written"
     return pred, label, score, confidence
 
 
-# ======== INTERACTIVE MODE ========
 if __name__ == "__main__":
-    # You can optionally put a tiny test here or just pass
-    text = "This is a test."
-    print(predict_text(text))
-
-    # user_text = input("Enter your text:\n\n")
-
-    # pred, label, score, confidence = predict_text(user_text)
-
-    # print("\n====== PREDICTION ======")
-    # print("Raw label:", pred)
-    # print("Interpretation:", label)
-    # print(f"Decision score: {score:.4f}  (positive = AI, negative = Human)")
-    # print(f"Confidence: {confidence * 100:.2f}%")
-    # print("========================\n")
+    logging.basicConfig(level=logging.INFO)
+    sample = " ".join(sys.argv[1:]) or input("Enter your text:\n\n")
+    pred, label, score, confidence = predict_text(sample)
+    print(f"{label}  (score {score:.4f}, confidence {confidence * 100:.2f}%)")
