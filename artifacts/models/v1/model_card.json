@@ -1,0 +1,35 @@
+{
+  "version": "v1",
+  "description": "Original model (Fundamentals of ML course project), repackaged.",
+  "numeric_keep": [
+    "stopword_ratio",
+    "stopword_count",
+    "sentence_count",
+    "unique_words",
+    "punct_ratio",
+    "type_token_ratio",
+    "avg_word_len"
+  ],
+  "numeric_weight": 0.3,
+  "calibration": null,
+  "svm_params": {
+    "C": 10.0,
+    "class_weight": null,
+    "dual": "auto",
+    "fit_intercept": true,
+    "intercept_scaling": 1,
+    "loss": "squared_hinge",
+    "max_iter": 10000,
+    "multi_class": "ovr",
+    "penalty": "l2",
+    "random_state": 42,
+    "tol": 0.0001,
+    "verbose": 0
+  },
+  "sklearn_version": "1.7.2",
+  "known_issues": [
+    "Numeric scaler was fit on all rows, including the test split (small leakage).",
+    "Confidence is a sigmoid of the SVM margin, not a calibrated probability."
+  ],
+  "source_sha256": "96425d80293e59bd2f75fd66fb7556c91ed76e992ece001f766d66472001aae4"
+}
