@@ -3,7 +3,7 @@
 Run after results.py. Models already logged with the same scores are skipped.
 
     python -m model_comparison.track
-    mlflow ui --backend-store-uri sqlite:///data/comparison/mlflow.db
+    mlflow ui --backend-store-uri sqlite:///data/comparison/v4/mlflow.db
 """
 
 import json
@@ -31,7 +31,7 @@ def main() -> None:
             print(m["name"], "already logged")
             continue
         with mlflow.start_run(run_name=m["name"]):
-            mlflow.set_tags({"scores_sha256": digest})
+            mlflow.set_tags({"dataset": manifest["dataset"], "scores_sha256": digest})
             mlflow.log_params(hashes | (m.get("settings") or {}))
             mlflow.log_params({"human_cut": m["cuts"][0], "ai_cut": m["cuts"][1]})
             numbers = {k: v for k, v in m["summary"].items() if not isinstance(v, str)}

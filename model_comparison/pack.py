@@ -12,7 +12,7 @@ def main() -> None:
     files = [OUT / "manifest.json", *OUT.glob("*.parquet")]
     files += [ROOT / "evaluation" / f for f in ("__init__.py", "metrics.py")]
     files += sorted((ROOT / "model_comparison").glob("*.py"))
-    target = OUT / "comparison-gpu.zip"
+    target = OUT / "comparison-gpu-v4.zip"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             z.write(f, f.relative_to(ROOT))

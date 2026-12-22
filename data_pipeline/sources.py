@@ -23,7 +23,14 @@ import pandas as pd
 
 from data_pipeline import labels
 from data_pipeline.balance import stable_rank
-from data_pipeline.text import passages, strip_markup
+from data_pipeline.text import (
+    CUT_WORDS,
+    cut_at_sentence,
+    essay_body,
+    join_punctuation,
+    passages,
+    strip_markup,
+)
 
 COLUMNS = ["text", "label", "domain", "source", "generator", "parent", "protected"]
 CC_BY = "CC BY 4.0"
@@ -97,6 +104,27 @@ MAGE_OOD = {  # TEST ONLY
     "test_ood_set_gpt": "b9fe1faaa45fbbad446f527da12d42e3e9e3bbd207f7ea054e81ec8e922016d2",
     "test_ood_set_gpt_para": "a587909d155447ea2768cbd8f695a7febb65cdd7414da5c3b5ff6d6397463725",
 }
+# v4 only. HAP-E-2 (MIT): what a human wrote next, and what each model wrote next, after the same
+# 500 words. Its Claude Haiku 4.5 file is left out: the texts don't belong to the documents they are
+# filed under (0 of 500 matched their own opening; 79% to 89% did for the models used here).
+HAPE2_URL = (
+    f"{HF}/browndw/human-ai-parallel-corpus-2/resolve/6de69a994aeb9aab6249ff4a7f800ea8c929079c"
+)
+HAPE2 = {
+    "chunk_2": "63ee79c8c1934989465b92fde78aae834ee08a2558677e339774d189efe05c82",
+    "gpt-5-mini-2025-08-07": "b30b5d85dc6eab685be7ff239316d7736b26b920ea8e3eec25433bf3be976765",
+    "gpt-4o-2024-08-06": "f88b28462a5464093f772210d2b6a317e71358da0bba82c4f8cb8e5e05d4f89a",
+    "gpt-4o-mini-2024-07-18": "db3e1f98367a4c271b0406a1cba46be92548dcde0bb6582844e4a2e78d743b55",
+    "gemma-2-27b-it": "bb7d696d96fb869becc4cc4709ac70159ce47ecf56bee69be3376898416293b4",
+    "Meta-Llama-3-70B-Instruct": "e201986ed440ba62486b63e3a4946f7b2424baee9c9cff6c95b4d0b6b7e7b5db",
+}
+# Podcast transcripts and film scripts are left out: they are not prose.
+HAPE2_DOMAINS = {"acad": "academic", "blog": "blogs", "fic": "fiction", "news": "news articles"}
+# v4 only. Essays by four models current in December 2026, on the prompts of US school essays.
+DROPSLOP_URL = (
+    f"{HF}/dropslop/ai-tells-student-essays/resolve/4b6a3e7f233324678a579bbb8444feb5007bd4ee"
+)
+DROPSLOP_SHA256 = "3ec22721d6b28ceba69efbee6ff6f2be56f7d09cbf42ac5c6ab5540893605c9b"
 RAID_AI_PER_PROMPT = 6
 RAID_DOMAINS = ("abstracts", "books", "news", "poetry", "recipes", "reddit", "reviews", "wiki")
 
@@ -381,6 +409,42 @@ def load_raid(raw_dir: Path) -> pd.DataFrame:
             "protected": False,
         }
     ).reset_index(drop=True)[COLUMNS]
+
+
+def hape2_text(text: str, doc_id: str) -> str | None:
+    """One text, cut to a length that depends only on the document it continues."""
+    low, high = CUT_WORDS
+    target = low + stable_rank(doc_id, seed=2) % (high - low + 1)
+    return cut_at_sentence(strip_markup(join_punctuation(text)), target)
+
+
+def load_hape2(raw_dir: Path) -> pd.DataFrame:
+    """Human and AI continuations of the same documents."""
+    frames = []
+    for name, expected in HAPE2.items():
+        file = f"hape2-text_{name}.parquet"
+        path = fetch_url(f"{HAPE2_URL}/text_data/{file}", raw_dir / "hape2" / file, expected)
+        df = pd.read_parquet(path, columns=["doc_id", "text"]).dropna()
+        df["doc"] = df["doc_id"].str.split("@").str[0]
+        df["domain"] = df["doc"].str.split("_").str[0].map(HAPE2_DOMAINS)
+        human = name == "chunk_2"
+        df["label"] = labels.HUMAN if human else labels.AI
+        df["generator"] = "human" if human else name
+        frames.append(df.dropna(subset=["domain"]))
+    df = pd.concat(frames, ignore_index=True)
+    df["text"] = [hape2_text(t, d) for t, d in zip(df["text"], df["doc"])]
+    df["source"], df["parent"], df["protected"] = "hape2", "hape2-" + df["doc"], False
+    return df.dropna(subset=["text"]).reset_index(drop=True)[COLUMNS]
+
+
+def load_dropslop(raw_dir: Path) -> pd.DataFrame:
+    """600 AI essays on school prompts. All are kept, being the only ones by current models."""
+    path = raw_dir / "dropslop" / "ai_essays.csv"
+    df = pd.read_csv(fetch_url(f"{DROPSLOP_URL}/ai_essays.csv", path, DROPSLOP_SHA256))
+    df["text"] = [strip_markup(essay_body(t)) for t in df["text"]]
+    df["label"], df["generator"], df["domain"] = labels.AI, df["model"], "essay"
+    df["source"], df["parent"] = "dropslop", "dropslop-" + df["id"].astype(str)
+    return df.assign(protected=True)[COLUMNS]
 
 
 # ---------- Test texts, loaded only to keep them out ----------

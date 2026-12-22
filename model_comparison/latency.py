@@ -1,6 +1,6 @@
 """Time every model on the same 200 texts, one at a time, on this machine's CPU.
 
-Run it with nothing else running. Adds the times to data/comparison/scores/<name>.json.
+Run it with nothing else running. Adds the times to data/comparison/v4/scores/<name>.json.
 
     python -m model_comparison.latency
 """

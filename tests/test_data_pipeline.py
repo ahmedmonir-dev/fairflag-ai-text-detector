@@ -10,7 +10,17 @@ from data_pipeline import labels, sources
 from data_pipeline.balance import balance
 from data_pipeline.build import build, content_hash
 from data_pipeline.neardup import assign_groups, max_overlap, max_word_similarity
-from data_pipeline.text import normalise, passages, strip_markup, unknown_word_share
+from data_pipeline.sources import hape2_text
+from data_pipeline.text import (
+    CUT_WORDS,
+    cut_at_sentence,
+    essay_body,
+    join_punctuation,
+    normalise,
+    passages,
+    strip_markup,
+    unknown_word_share,
+)
 
 WORDS = [a + b + c for a in "bdfgklmnprst" for b in "aeiou" for c in ("n", "rt", "sk", "ll", "m")]
 
@@ -232,3 +242,31 @@ def test_elife_keeps_old_openly_licensed_essays_without_citations():
             sources.parse_elife(ELIFE.format(kind=kind, year=year, licence=licence).encode())
             is None
         )
+
+
+# ---------- v4 sources ----------
+def test_human_and_ai_versions_are_cut_to_the_same_target():
+    sentences = " ".join(f"Sentence number {i} has exactly seven words." for i in range(100))
+    human, ai = hape2_text(sentences, "acad_0001"), hape2_text(sentences + " Extra.", "acad_0001")
+    assert human == ai
+    assert human.endswith("words.")
+    assert CUT_WORDS[0] * 0.6 <= len(human.split()) <= CUT_WORDS[1]
+    lengths = {len(hape2_text(sentences, f"acad_{i}").split()) for i in range(30)}
+    assert len(lengths) > 10
+
+
+def test_cut_needs_enough_text_and_a_sentence_end():
+    assert cut_at_sentence("Too short. Really.", 50) is None
+    assert cut_at_sentence("word " * 200, 50) is None
+
+
+def test_loose_punctuation_is_joined():
+    assert join_punctuation("Well , yes ( I think ) .") == "Well, yes (I think)."
+    assert join_punctuation("wait--what") == join_punctuation("wait\u2014what") == "wait - what"
+
+
+def test_essay_body_drops_titles_signatures_and_notes():
+    body = "This is the first real paragraph of the essay, and it ends with a full stop."
+    note = "*Note: I didn't have the article.*"
+    text = f"**A Title?**\n\n{note}\n\nDear Principal,\n\n{body}\n\nA Grade 8 Student"
+    assert essay_body(text) == f"Dear Principal,\n{body}"

@@ -9,6 +9,7 @@ from preprocess_utils import clean_text
 
 MIN_CHARS = 250  # the API accepts nothing shorter
 MIN_WORDS = 50
+CUT_WORDS = (120, 400)  # range of target lengths in cut_at_sentence
 PASSAGE_WORDS = 350  # long documents are cut into passages of about this size
 
 # Typographic characters depend on the source's editor, not on who wrote the text. Left alone,
@@ -69,6 +70,54 @@ def strip_markup(text: str) -> str:
     for pattern, replacement in _MARKUP:
         text = pattern.sub(replacement, text)
     return text.strip()
+
+
+_SENTENCE_END = re.compile(r"[.!?][\"')\]]*(?=\s+[\"'(\[]?[A-Z0-9])")
+_LOOSE_PUNCTUATION = [
+    (re.compile(r"\s+([,.;:!?%)\]])"), r"\1"),
+    (re.compile(r"([(\[])\s+"), r"\1"),
+    (re.compile(r"\s*(?:-{2,}|\u2014)\s*"), " - "),  # one way to write a dash
+]
+
+
+def join_punctuation(text: str) -> str:
+    """Undo a corpus's typing habits: spaces before commas and full stops, "--" for a dash."""
+    for pattern, replacement in _LOOSE_PUNCTUATION:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def cut_at_sentence(text: str, target_words: int) -> str | None:
+    """The whole sentences in the first target_words words.
+
+    None if the text is shorter than that or they fill under 60% of it. Models asked for exactly
+    500 words are recognisable by their length and their last sentence. Cutting a human text and
+    its AI versions to the same target removes both clues.
+    """
+    words = list(re.finditer(r"\S+", text))
+    if len(words) <= target_words:
+        return None
+    limit = words[target_words - 1].end()
+    ends = [m.end() for m in _SENTENCE_END.finditer(text) if m.end() <= limit]
+    if not ends or len(text[: ends[-1]].split()) < 0.6 * target_words:
+        return None
+    return text[: ends[-1]].strip()
+
+
+_BOLD_LINE = re.compile(r"^\s*(?:#+\s.*|\*\*[^*]+\*\*)\s*$")
+_NOTE = re.compile(r"^\W*note:", re.IGNORECASE)
+
+
+def essay_body(text: str) -> str:
+    """The essay without titles, letterheads, signatures and notes to the person who asked."""
+    lines = [line for line in str(text).splitlines() if line.strip()]
+    return "\n".join(
+        line
+        for line in lines
+        if not _BOLD_LINE.match(line)
+        and not _NOTE.match(line)
+        and (len(line.split()) >= 16 or re.search(r"[.!?,:][\"')*]*\s*$", line))
+    )
 
 
 def long_enough(text: str) -> bool:

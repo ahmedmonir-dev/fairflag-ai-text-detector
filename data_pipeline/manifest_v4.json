@@ -1,0 +1,278 @@
+{
+  "dataset_sha256": "84aff2af76ae8022b2df0725926fc4da5f68e4a7f68e81634660b2a30987fbc3",
+  "test_texts_sha256": "a0b8e581bddc92c20816d7072b7baf418c6f9cd2c21725f59c226df8985eccae",
+  "settings": {
+    "same text at 3-word overlap": 0.3,
+    "test copy at 3-word overlap": 0.2,
+    "altered test copy at word similarity": 0.65,
+    "max share of unknown words": 0.1,
+    "max texts per domain and label": 15000
+  },
+  "rows": 63856,
+  "by split": {
+    "train": {
+      "human": 28780,
+      "ai": 28798
+    },
+    "validation": {
+      "human": 3148,
+      "ai": 3130
+    }
+  },
+  "by domain": {
+    "abstracts": {
+      "human": 1739,
+      "ai": 1739
+    },
+    "academic": {
+      "human": 1219,
+      "ai": 1219
+    },
+    "blogs": {
+      "human": 1440,
+      "ai": 1440
+    },
+    "books": {
+      "human": 1336,
+      "ai": 1336
+    },
+    "essay": {
+      "human": 14994,
+      "ai": 14994
+    },
+    "fiction": {
+      "human": 1359,
+      "ai": 1359
+    },
+    "news": {
+      "human": 1312,
+      "ai": 1312
+    },
+    "news articles": {
+      "human": 1299,
+      "ai": 1299
+    },
+    "poetry": {
+      "human": 1527,
+      "ai": 1527
+    },
+    "recipes": {
+      "human": 1636,
+      "ai": 1636
+    },
+    "reddit": {
+      "human": 1675,
+      "ai": 1675
+    },
+    "reviews": {
+      "human": 661,
+      "ai": 661
+    },
+    "wiki": {
+      "human": 1731,
+      "ai": 1731
+    }
+  },
+  "by source": {
+    "asap2": {
+      "human": 3927,
+      "ai": 0
+    },
+    "base": {
+      "human": 3950,
+      "ai": 14456
+    },
+    "dropslop": {
+      "human": 0,
+      "ai": 538
+    },
+    "elife": {
+      "human": 2360,
+      "ai": 0
+    },
+    "hape2": {
+      "human": 5317,
+      "ai": 5317
+    },
+    "openstax": {
+      "human": 4757,
+      "ai": 0
+    },
+    "raid": {
+      "human": 11617,
+      "ai": 11617
+    }
+  },
+  "by generator": {
+    "Meta-Llama-3-70B-Instruct": {
+      "human": 0,
+      "ai": 1065
+    },
+    "chatgpt": {
+      "human": 0,
+      "ai": 945
+    },
+    "claude-haiku-5-5": {
+      "human": 0,
+      "ai": 117
+    },
+    "claude-sonnet-5-5": {
+      "human": 0,
+      "ai": 128
+    },
+    "cohere": {
+      "human": 0,
+      "ai": 1218
+    },
+    "cohere-chat": {
+      "human": 0,
+      "ai": 1157
+    },
+    "gemini-3.8-flash": {
+      "human": 0,
+      "ai": 147
+    },
+    "gemma-2-27b-it": {
+      "human": 0,
+      "ai": 1061
+    },
+    "gpt-4o-2024-08-06": {
+      "human": 0,
+      "ai": 1060
+    },
+    "gpt-4o-mini-2024-07-18": {
+      "human": 0,
+      "ai": 1066
+    },
+    "gpt-5-mini-2025-08-07": {
+      "human": 0,
+      "ai": 1065
+    },
+    "gpt-5.4-mini": {
+      "human": 0,
+      "ai": 146
+    },
+    "gpt2": {
+      "human": 0,
+      "ai": 1196
+    },
+    "gpt3": {
+      "human": 0,
+      "ai": 876
+    },
+    "gpt4": {
+      "human": 0,
+      "ai": 783
+    },
+    "human": {
+      "human": 31928,
+      "ai": 0
+    },
+    "llama-chat": {
+      "human": 0,
+      "ai": 936
+    },
+    "mistral": {
+      "human": 0,
+      "ai": 1114
+    },
+    "mistral-chat": {
+      "human": 0,
+      "ai": 1186
+    },
+    "mpt": {
+      "human": 0,
+      "ai": 1184
+    },
+    "mpt-chat": {
+      "human": 0,
+      "ai": 1022
+    },
+    "unknown": {
+      "human": 0,
+      "ai": 14456
+    }
+  },
+  "length AUC": {
+    "abstracts": 0.482,
+    "academic": 0.5,
+    "blogs": 0.504,
+    "books": 0.493,
+    "essay": 0.502,
+    "fiction": 0.5,
+    "news": 0.487,
+    "news articles": 0.498,
+    "poetry": 0.499,
+    "recipes": 0.487,
+    "reddit": 0.486,
+    "reviews": 0.491,
+    "wiki": 0.509,
+    "all": 0.5
+  },
+  "dropped": {
+    "candidates": {
+      "asap2": 24728,
+      "base": 457101,
+      "dropslop": 600,
+      "elife": 2381,
+      "hape2": 32388,
+      "openstax": 4880,
+      "raid": 93390
+    },
+    "too short": {
+      "base": 62,
+      "raid": 1776
+    },
+    "altered spelling": {
+      "base": 9826
+    },
+    "same text labelled both human and AI": {
+      "asap2": 2,
+      "base": 2000,
+      "hape2": 27,
+      "openstax": 4,
+      "raid": 275
+    },
+    "near-copy of a kept text": {
+      "asap2": 59,
+      "base": 388491,
+      "dropslop": 8,
+      "hape2": 26,
+      "openstax": 69,
+      "raid": 3944
+    },
+    "near-copy of a test text": {
+      "asap2": 495,
+      "base": 2450,
+      "dropslop": 54,
+      "elife": 21,
+      "hape2": 235,
+      "openstax": 50,
+      "raid": 1358
+    },
+    "altered copy of a test text": {},
+    "distinct texts": {
+      "asap2": 24172,
+      "base": 54272,
+      "dropslop": 538,
+      "elife": 2360,
+      "hape2": 32100,
+      "openstax": 4757,
+      "raid": 86037
+    },
+    "left out to balance domain and length": {
+      "asap2": 20245,
+      "base": 35866,
+      "dropslop": 0,
+      "elife": 0,
+      "hape2": 21466,
+      "openstax": 0,
+      "raid": 62803
+    },
+    "check": {
+      "rule": "shares 20% or more of 8-word sequences",
+      "near-copies of test texts": 0,
+      "highest overlap": 0.1359
+    }
+  }
+}
