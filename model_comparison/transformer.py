@@ -5,9 +5,7 @@
 
 Runs on a free Kaggle or Colab GPU (see transformer_gpu.ipynb) or, slowly, on a
 CPU. Writes the same score files as linear.py, so results.py treats all models
-alike. Training text is lowercased by clean_text, because the source dataset has
-no other form; candidates are therefore scored on lowercased text. A public
-detector gets the original text where we have it.
+alike. A public detector is scored on the original text as well (test_raw).
 """
 
 import argparse
@@ -48,9 +46,15 @@ class Desklib(torch.nn.Module):
 class TwoLabel(torch.nn.Module):
     """A sequence classifier, reduced to logit(AI) - logit(human)."""
 
-    def __init__(self, name: str, ai_index: int = 1) -> None:
+    def __init__(self, name: str, ai_index: int = 1, dropout: float | None = None) -> None:
         super().__init__()
         self.net = AutoModelForSequenceClassification.from_pretrained(name, num_labels=2)
+        if dropout is not None:
+            for m in self.net.modules():
+                if isinstance(m, torch.nn.Dropout):
+                    m.p = dropout
+                elif hasattr(m, "dropout_prob"):  # attention keeps its own copy
+                    m.dropout_prob = dropout
         self.ai = ai_index
 
     def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
@@ -145,6 +149,7 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--lr", type=float, default=2e-5)
     ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--dropout", type=float, help="0 doubles the speed on a CPU")
     ap.add_argument("--train-rows", type=int, help="train on a random subset (CPU runs)")
     args = ap.parse_args()
     random.seed(args.seed)
@@ -153,10 +158,13 @@ def main() -> None:
     t0 = time.time()
     train_s = rows = None
     if args.mode == "train":
-        model = TwoLabel(args.model).to(DEVICE)
+        model = TwoLabel(args.model, dropout=args.dropout).to(DEVICE)
         train = load("train")
         if args.train_rows:
-            train = train.sample(args.train_rows, random_state=args.seed)
+            # The same number of texts from every domain and label, as far as they go.
+            per_cell = args.train_rows // train.groupby(["domain", "label"]).ngroups
+            train = train.sample(frac=1, random_state=args.seed)
+            train = train.groupby(["domain", "label"]).head(per_cell)
         rows = len(train)
         fit(model, tok, train, args)
         train_s = round(time.time() - t0, 1)
@@ -164,16 +172,13 @@ def main() -> None:
         model = Desklib(args.model).to(DEVICE)
     else:
         model = TwoLabel(args.model, ai_label_index(args.model)).to(DEVICE)
-    column = "text" if args.mode == "train" else "raw"
-    frames = {s: load(s) for s in ("val", "test", "ood")}
-    # One line per text: a detector must not read line breaks as a sign of the source.
-    texts = {s: [" ".join(t.split()) for t in d[column]] for s, d in frames.items()}
+    texts = {s: list(load(s)["text"]) for s in ("val", "test")}
+    if args.mode == "reference":
+        # Its best case: ordinary text, as it was trained on. Validation only exists as
+        # normalised text, so the cuts can only be used on the normalised form.
+        # One line per text, or line breaks could give the source away.
+        texts["test_raw"] = [" ".join(t.split()) for t in load("test")["raw"]]
     scores = {s: score(model, tok, t, args.max_len) for s, t in texts.items()}
-    lat = []
-    for t in texts["test"][:100]:
-        t1 = time.perf_counter()
-        score(model, tok, [t], args.max_len)
-        lat.append((time.perf_counter() - t1) * 1000)
     name = args.name or args.model.split("/")[-1]
     params = sum(p.numel() for p in model.parameters())
     if args.mode == "train":
@@ -189,9 +194,6 @@ def main() -> None:
             "train_rows": rows,
             "settings": vars(args),
             "size_mb": round(params * 4 / 1e6, 1),
-            "latency_ms_p50": round(float(np.percentile(lat, 50)), 2),
-            "latency_ms_p95": round(float(np.percentile(lat, 95)), 2),
-            "latency_device": DEVICE,
         },
     )
     print(name, f"{time.time() - t0:.0f}s")

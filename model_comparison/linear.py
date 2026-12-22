@@ -1,8 +1,7 @@
 """Train or load the linear candidates and score the frozen texts.
 
-served_v2  : artifacts/models/v2 as it is. Its training rows include copies of
-             these val and test essays, so only its out-of-domain scores are fair.
-svm_recipe : the same recipe, retrained on this split. The fair baseline.
+served_v2  : artifacts/models/v2 as it is, trained on the old student essays.
+svm_recipe : the same recipe, retrained on the new training split.
 linear_wc  : words with stop words and punctuation (1-2) plus character 3-5-grams.
 
   python -m model_comparison.linear svm_recipe
@@ -76,16 +75,6 @@ def word_char_model() -> object:
     )
 
 
-def single_text_latency(score: object, texts: list[str]) -> list[float]:
-    score(texts[:1])
-    out = []
-    for t in texts:
-        t0 = time.perf_counter()
-        score([t])
-        out.append((time.perf_counter() - t0) * 1000)
-    return out
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("name", choices=CHOICES)
@@ -104,18 +93,14 @@ def main() -> None:
         joblib.dump(model, path, compress=3)
         size = path.stat().st_size
     fit_s = time.time() - t0
-    frames = {s: load(s) for s in ("val", "test", "ood")}
-    scores = {s: model.decision_function(list(d["text"])) for s, d in frames.items()}
-    latency = single_text_latency(model.decision_function, list(frames["test"]["text"][:200]))
+    scores = {s: model.decision_function(list(load(s)["text"])) for s in ("val", "test")}
     save_scores(
         name,
         scores,
         {
+            "train_rows": len(load("train")) if name != "served_v2" else 371381,
             "train_seconds": round(fit_s, 1) if name != "served_v2" else None,
             "size_mb": round(size / 1e6, 1),
-            "latency_ms_p50": round(float(np.percentile(latency, 50)), 2),
-            "latency_ms_p95": round(float(np.percentile(latency, 95)), 2),
-            "latency_device": "CPU",
         },
     )
     print(name, f"{time.time() - t0:.0f}s")
