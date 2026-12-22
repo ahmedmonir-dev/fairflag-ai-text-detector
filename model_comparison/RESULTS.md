@@ -67,6 +67,13 @@ ones. On student essays like the training data it does so for 6%.
   lowercased text. It misses newer models, though: 4% of GPT-5 mini texts caught in validation. It is
   [fakespot-ai/roberta-base-ai-text-detection-v1](https://huggingface.co/fakespot-ai/roberta-base-ai-text-detection-v1)
   (Apache 2.0). We could not check whether its training data overlaps our test sets.
+- **A second, much larger public detector does best on unseen writing, at a price.**
+  [desklib/ai-text-detector-v1.01](https://huggingface.co/desklib/ai-text-detector-v1.01) (MIT) reaches AUC
+  0.938 and catches 61.3% of AI texts, 79.6% of the Claude essays among them. It flags 1.1% of human texts on
+  average, but 8 of the 91 TOEFL-91 essays (8.8%), and says "not sure" on 84% of human text. It takes 843 ms
+  per text on 4 CPU cores and 1,736 MB. In validation it is just behind the combined model (AUC 0.975, 72.1%
+  caught), so the choice stands. It was scored on a Colab GPU with 512 tokens, twice what the others got,
+  and only on lowercased text. Its training data may overlap our test sets, which we could not check.
 - **Text features matter as much as the data.** On v3, keeping stop words and punctuation and adding
   character n-grams raised AUC on unseen writing by 0.081 (0.070 to 0.092) over the v2 recipe.
 - **Unfamiliar human writing stays safe.** With one kind of writing left out of the linear model's training

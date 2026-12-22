@@ -5,6 +5,7 @@ Run it with nothing else running. Adds the times to data/comparison/v4/scores/<n
     python -m model_comparison.latency
 """
 
+import argparse
 import json
 import os
 import time
@@ -42,8 +43,13 @@ def scorer(name: str, meta: dict) -> Callable[[list[str]], np.ndarray]:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--only", nargs="+", help="time just these models")
+    only = ap.parse_args().only
     texts = list(load("test").sample(200, random_state=SEED)["text"])
     for path in sorted(SCORES.glob("*.json")):
+        if only and path.stem not in only:
+            continue
         meta = json.loads(path.read_text(encoding="utf-8"))
         if "combines" in meta or path.stem.endswith("_on_v3"):  # sum of parts, or already timed
             continue
