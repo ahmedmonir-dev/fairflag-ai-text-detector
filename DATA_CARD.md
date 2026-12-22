@@ -40,11 +40,15 @@ Columns: `text`, `label` (0 = human, 1 = AI), `domain`, `source`, `generator`, `
 
 | Source | Used | What it is | Licence |
 |---|---|---|---|
-| Original course dataset | 3,948 human, 14,994 AI | School essays; AI model unknown | **Not recorded. Find out before sharing the data.** |
+| [AI Vs Human Text](https://www.kaggle.com/datasets/shanegerami/ai-vs-human-text) (original course dataset) | 3,948 human, 14,994 AI | School essays; AI model unknown | **None stated.** Kaggle says "Other (specified in description)", and the description gives no terms |
 | [ASAP 2.0](https://github.com/scrosseye/ASAP_2.0) | 3,928 human | US state test essays, grades 6 to 10 | CC BY 4.0 |
 | [eLife](https://github.com/elifesciences/elife-article-xml) | 2,360 human | Insights, feature articles and editorials, 2021 or earlier | CC BY or CC0, checked per article |
 | [OpenStax](https://github.com/openstax) | 4,758 human | Ten humanities, social science and business textbooks, as of June 2022 | CC BY 4.0 |
 | [RAID](https://huggingface.co/datasets/liamdugan/raid) | 11,617 human, 11,617 AI | Train split without attacks, no code; 11 AI models | MIT for the collection |
+
+The original dataset was identified on 22 December 2026: the Kaggle file has 487,235 rows, and all 3,000 raw
+rows sampled from this project's copy are in it with the same labels. Its author gathered it from "multiple
+sources" that the page does not name. With no licence stated, don't republish these texts.
 
 RAID's human texts come from other collections (arXiv, BBC, IMDb, Reddit, Wikipedia, RecipeNLG,
 poemhunter.com, book summaries). RAID's MIT licence does not settle the rights in those texts. Train on
