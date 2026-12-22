@@ -1,0 +1,6 @@
+# Only for the comparison; the served model does not need these.
+-r ../requirements.txt
+mlflow
+pyarrow
+torch
+transformers
