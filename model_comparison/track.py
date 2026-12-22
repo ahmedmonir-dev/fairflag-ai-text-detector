@@ -19,6 +19,8 @@ from model_comparison.results import SCORES  # noqa: E402
 
 def main() -> None:
     mlflow.set_tracking_uri(f"sqlite:///{OUT / 'mlflow.db'}")
+    if mlflow.get_experiment_by_name("model-comparison") is None:
+        mlflow.create_experiment("model-comparison", (OUT / "mlflow-artifacts").as_uri())
     mlflow.set_experiment("model-comparison")
     manifest = json.loads((OUT / "manifest.json").read_text(encoding="utf-8"))
     hashes = {f"sha256_{k}": v["sha256"] for k, v in manifest["splits"].items()}
