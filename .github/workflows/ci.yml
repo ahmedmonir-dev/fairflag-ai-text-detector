@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:  # the only way to deploy, see the deploy job
 
 jobs:
   python:
@@ -21,6 +22,11 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
+
+      - name: Lint and format
+        run: |
+          ruff check .
+          ruff format --check .
 
       # Saved models load and agree, predictions match the recorded outputs,
       # training and serving features agree, API contract and security checks.
@@ -63,7 +69,10 @@ jobs:
   deploy:
     name: Deploy to Cloudflare
     needs: [python, worker]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Automatic deploys are paused: v2 flags most real human essays as AI (research/RESULTS.md).
+    # To deploy on purpose: Actions > CI > Run workflow, on main.
+    # To deploy on every push again: change 'workflow_dispatch' to 'push' below.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

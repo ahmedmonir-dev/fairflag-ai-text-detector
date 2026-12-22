@@ -79,7 +79,7 @@ people's writing. See `research/RESULTS.md`; fixing this is the current work.
 ├── cli_client.py                # command-line client
 ├── static/index.html            # web page (served by both the Worker and Flask)
 ├── tests/                       # pytest suite
-└── .github/workflows/ci.yml     # tests on every push; deploy to Cloudflare from main
+└── .github/workflows/ci.yml     # lint and tests; manual deploy to Cloudflare
 ```
 
 ---
@@ -117,13 +117,14 @@ npx wrangler deploy
 
 Generate a key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 
-**Automatic deploys:** add two repository secrets on GitHub, `CLOUDFLARE_API_TOKEN` (a token
+**Deploying from GitHub:** add two repository secrets on GitHub, `CLOUDFLARE_API_TOKEN` (a token
 made from the "Edit Cloudflare Workers" template, plus D1 edit permission) and
-`CLOUDFLARE_ACCOUNT_ID`. Every push to `main` then runs the Python and Worker tests and, only if
-both pass, applies database migrations and deploys.
+`CLOUDFLARE_ACCOUNT_ID`. Then open Actions > CI > Run workflow on `main`: it runs the Python and
+Worker tests and, only if both pass, applies database migrations and deploys. Pushes to `main` run
+the tests but do not deploy. That is paused until the false flags on human writing are fixed.
 
 **Rollback:** redeploy an earlier commit, or point `artifacts/models/CURRENT` at the previous
-version, run `python training/export_for_worker.py` and push.
+version, run `python training/export_for_worker.py`, push, and run the workflow again.
 
 ---
 
@@ -153,6 +154,7 @@ scikit-learn only together with retraining.
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q                                  # Python tests
+pre-commit install                                   # lint and format on every commit
 cd worker && npm install && npm test                 # JavaScript parity tests
 npx wrangler dev                                     # Worker on http://localhost:8787 (local D1)
 python api_server.py                                 # or the Flask API on http://localhost:8000
