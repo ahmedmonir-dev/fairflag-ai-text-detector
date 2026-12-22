@@ -14,7 +14,7 @@ import joblib
 import numpy as np
 
 from model_comparison.data import OUT, SEED, load
-from model_comparison.linear import ServedBundle
+from model_comparison.linear import CurrentRecipe, ServedBundle  # noqa: F401 (needed to unpickle)
 from model_comparison.results import SCORES
 
 

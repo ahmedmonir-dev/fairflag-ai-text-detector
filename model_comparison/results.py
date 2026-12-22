@@ -224,6 +224,19 @@ def domain_table(res: list[dict]) -> str:
     return markdown_table(["Domain", "Truth", "n", *[m["name"] for m in res]], rows)
 
 
+def serving_cost(m: dict) -> str:
+    """Dollars per 1,000 texts on Cloud Run, from the measured time.
+
+    Prices from cloud.google.com/run/pricing (us-central1, request-based), read on
+    22 Dec 2026: $0.000024 per vCPU-second, $0.0000025 per GiB-second, $0.40 per million
+    requests. Assumes the 4 cores of the timing machine and 2 GiB, one request at a time.
+    Leaves out the free tier and cold starts.
+    """
+    seconds = m["latency_ms_p50"] / 1000
+    each = seconds * (4 * 0.000024 + 2 * 0.0000025) + 0.40 / 1e6
+    return f"${1000 * each:.4f}"
+
+
 def summary_table(res: list[dict], part: str) -> str:
     rows = [["Texts used for training", *[f"{m['train_rows'] or 'none'}" for m in res]]]
     for k in res[0][part]:
@@ -242,6 +255,7 @@ def summary_table(res: list[dict], part: str) -> str:
         rows.append(
             ["p50 / p95 ms", *[f"{m['latency_ms_p50']} / {m['latency_ms_p95']}" for m in res]]
         )
+        rows.append(["Cloud Run cost per 1,000 texts", *[serving_cost(m) for m in res]])
     return markdown_table(["", *[m["name"] for m in res]], rows)
 
 
@@ -251,6 +265,11 @@ def main() -> None:
     args = ap.parse_args()
     val, test = load("val"), load("test")
     res = [score_model(p.stem, val, test) for p in sorted(SCORES.glob("*.npz"))]
+    by_name = {m["name"]: m for m in res}
+    for m in res:  # a combined model runs its parts one after the other
+        if "combines" in m:
+            for k in ("latency_ms_p50", "latency_ms_p95"):
+                m[k] = round(sum(by_name[part][k] for part in m["combines"]), 1)
     base = np.load(SCORES / f"{args.baseline}.npz")["test"]
     versus = []
     for m in res:

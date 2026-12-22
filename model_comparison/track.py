@@ -31,7 +31,7 @@ def main() -> None:
             print(m["name"], "already logged")
             continue
         with mlflow.start_run(run_name=m["name"]):
-            mlflow.set_tags({"scores_sha256": digest, "provisional": manifest["provisional"]})
+            mlflow.set_tags({"scores_sha256": digest})
             mlflow.log_params(hashes | (m.get("settings") or {}))
             mlflow.log_params({"human_cut": m["cuts"][0], "ai_cut": m["cuts"][1]})
             numbers = {k: v for k, v in m["summary"].items() if not isinstance(v, str)}

@@ -180,7 +180,13 @@ def main() -> None:
         test = load("test")
         ordinary = test["suite"] != ATTACKS  # attacks don't enter the averages
         texts["test_raw"] = [" ".join(t.split()) for t in test["raw"][ordinary]]
-    scores = {s: score(model, tok, t, args.max_len) for s, t in texts.items()}
+    scores = {}
+    for split, t in texts.items():
+        scores[split] = score(model, tok, t, args.max_len)
+        print(f"scored {split}: {len(t)} texts, {time.time() - t0:.0f}s", flush=True)
+        if args.mode == "reference":  # slow on a CPU, so keep each part as it is done
+            OUT.mkdir(parents=True, exist_ok=True)
+            np.save(OUT / f"partial-{split}.npy", scores[split])
     if "test_raw" in scores:
         full = np.zeros(len(ordinary))
         full[ordinary.to_numpy()] = scores["test_raw"]
