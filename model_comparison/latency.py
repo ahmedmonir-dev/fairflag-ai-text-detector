@@ -45,7 +45,7 @@ def main() -> None:
     texts = list(load("test").sample(200, random_state=SEED)["text"])
     for path in sorted(SCORES.glob("*.json")):
         meta = json.loads(path.read_text(encoding="utf-8"))
-        if "combines" in meta:  # its time is the sum of its parts
+        if "combines" in meta or path.stem.endswith("_on_v3"):  # sum of parts, or already timed
             continue
         score = scorer(path.stem, meta)
         score(texts[:3])

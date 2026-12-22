@@ -170,6 +170,19 @@ def validation_summary(s: np.ndarray, val: pd.DataFrame, cuts: tuple[float, floa
     }
 
 
+def generator_table(res: list[dict], val: pd.DataFrame) -> str:
+    """Validation AI texts called "likely AI", for each AI model that wrote them."""
+    ai = np.flatnonzero(val["label"] == 1)
+    rows = []
+    for generator, idx in val.iloc[ai].groupby("generator").indices.items():
+        cells = []
+        for m in res:
+            s = np.load(SCORES / f"{m['name']}.npz")["val"][ai[idx]]
+            cells.append(percent(float((decide(s, *m["cuts"]) == 1).mean())))
+        rows.append([generator, str(len(idx)), *cells])
+    return markdown_table(["Written by", "n", *[m["name"] for m in res]], rows)
+
+
 def summarise(rows: list[dict]) -> dict:
     """One line per model. "Outside" = every test domain except the in-domain essays."""
     rows = [r for r in rows if r["suite"] != ATTACKS]
@@ -288,6 +301,8 @@ def main() -> None:
             "Averages count each domain (and AI source) once. Attacks are left out of them.",
             "Validation. Models are chosen on this table:",
             summary_table(res, "validation"),
+            "Validation AI texts called AI, by the model that wrote them:",
+            generator_table(res, val),
             "Frozen test sets. They confirm the choice, they do not make it:",
             summary_table(res, "summary"),
             f"Mean outside AUC minus {args.baseline}, paired grouped bootstrap, 95% interval:",
