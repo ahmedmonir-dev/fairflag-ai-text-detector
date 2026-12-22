@@ -45,11 +45,11 @@ def clean_text(t: str) -> str:
     """
     t = str(t)
     t = t.lower()
-    t = re.sub(r"<[^>]+>", " ", t)              # strip HTML tags
-    t = re.sub(r"http\S+|www\S+", " ", t)       # URLs
-    t = re.sub(r"\S+@\S+\.\S+", " ", t)         # emails
-    t = re.sub(r"[\r\n\t]+", " ", t)            # control whitespace
-    t = re.sub(r"\s+", " ", t)                  # collapse spaces
+    t = re.sub(r"<[^>]+>", " ", t)  # strip HTML tags
+    t = re.sub(r"http\S+|www\S+", " ", t)  # URLs
+    t = re.sub(r"\S+@\S+\.\S+", " ", t)  # emails
+    t = re.sub(r"[\r\n\t]+", " ", t)  # control whitespace
+    t = re.sub(r"\s+", " ", t)  # collapse spaces
     return t.strip()
 
 

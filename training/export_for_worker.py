@@ -63,9 +63,7 @@ def build_model_json(b: ModelBundle) -> dict:
             "coef": [float(x) for x in coef[n_sel:]],
         },
         "intercept": float(b.svm.intercept_[0]),
-        "calibration": (
-            {"a": b.cal_a, "b": b.cal_b} if b.calibrated else None
-        ),
+        "calibration": ({"a": b.cal_a, "b": b.cal_b} if b.calibrated else None),
     }
 
 
@@ -96,11 +94,16 @@ def main():
     outputs = {MODEL_JSON: dump(build_model_json(bundle)), PARITY_JSON: dump(build_parity(bundle))}
 
     if args.check:
-        stale = [p for p, text in outputs.items()
-                 if not p.exists() or p.read_text(encoding="utf-8") != text]
+        stale = [
+            p
+            for p, text in outputs.items()
+            if not p.exists() or p.read_text(encoding="utf-8") != text
+        ]
         if stale:
-            sys.exit("Out of date (run training/export_for_worker.py): "
-                     + ", ".join(str(p.relative_to(ROOT)) for p in stale))
+            sys.exit(
+                "Out of date (run training/export_for_worker.py): "
+                + ", ".join(str(p.relative_to(ROOT)) for p in stale)
+            )
         print(f"Worker files match model {bundle.version}")
         return
 

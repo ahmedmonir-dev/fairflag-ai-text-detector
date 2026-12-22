@@ -54,8 +54,10 @@ def main():
         "numeric_keep": NUMERIC_KEEP,
         "numeric_weight": 0.30,
         "calibration": None,
-        "svm_params": {k: (v if not isinstance(v, np.generic) else v.item())
-                       for k, v in svm.get_params().items()},
+        "svm_params": {
+            k: (v if not isinstance(v, np.generic) else v.item())
+            for k, v in svm.get_params().items()
+        },
         "sklearn_version": sklearn.__version__,
         "known_issues": [
             "Numeric scaler was fit on all rows, including the test split (small leakage).",

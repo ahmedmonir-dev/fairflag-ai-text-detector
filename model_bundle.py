@@ -82,9 +82,7 @@ class ModelBundle:
         np.save(path / "selected_indices.npy", self.selected_indices)
         dump(self.scaler, path / "scaler.joblib")
         dump(self.svm, path / "svm.joblib")
-        (path / "model_card.json").write_text(
-            json.dumps(self.card, indent=2), encoding="utf-8"
-        )
+        (path / "model_card.json").write_text(json.dumps(self.card, indent=2), encoding="utf-8")
 
     def _check(self):
         expected = len(self.selected_indices) + len(NUMERIC_KEEP)

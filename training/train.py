@@ -60,7 +60,7 @@ from preprocess_utils import clean_text  # noqa: E402
 MODELS_DIR = ROOT / "artifacts" / "models"
 
 VECT_PARAMS = dict(
-    lowercase=False,          # input is already lowercased by clean_text
+    lowercase=False,  # input is already lowercased by clean_text
     stop_words="english",
     ngram_range=(1, 2),
     min_df=5,
@@ -138,12 +138,14 @@ def shortcut_diagnostics(bundle, texts, y):
         before = bundle.prob_ai(bundle.decision(bundle.featurize(sub, sub))) >= 0.5
         stripped = [t.replace("student_name", " ").replace("  ", " ") for t in sub]
         after = bundle.prob_ai(bundle.decision(bundle.featurize(stripped, stripped))) >= 0.5
-        out.update({
-            "share_human_among_them": float(1 - ys.mean()),
-            "accuracy_with_placeholder": float((before == ys).mean()),
-            "accuracy_placeholder_removed": float((after == ys).mean()),
-            "predictions_flipped": int((before != after).sum()),
-        })
+        out.update(
+            {
+                "share_human_among_them": float(1 - ys.mean()),
+                "accuracy_with_placeholder": float((before == ys).mean()),
+                "accuracy_placeholder_removed": float((after == ys).mean()),
+                "predictions_flipped": int((before != after).sum()),
+            }
+        )
     return out
 
 
@@ -268,7 +270,8 @@ def main():
     metrics = {
         "test": evaluate(y_te, s_new, bundle.prob_ai(s_new), args.version),
         "test_uncalibrated_confidence": {
-            k: v for k, v in evaluate(y_te, s_new, 1 / (1 + np.exp(-s_new)), "sigmoid(margin)").items()
+            k: v
+            for k, v in evaluate(y_te, s_new, 1 / (1 + np.exp(-s_new)), "sigmoid(margin)").items()
             if k in ("brier", "ece")
         },
         "shortcut_student_name": shortcut_diagnostics(bundle, te_text, y_te),
@@ -279,7 +282,9 @@ def main():
         prod_version = read_current(MODELS_DIR)
         prod = ModelBundle.load(MODELS_DIR / prod_version)
         s_old = prod.decision(prod.featurize(te_text, te_text))
-        metrics["production_on_same_test"] = evaluate(y_te, s_old, prod.prob_ai(s_old), prod_version)
+        metrics["production_on_same_test"] = evaluate(
+            y_te, s_old, prod.prob_ai(s_old), prod_version
+        )
     except FileNotFoundError:
         prod_version = None
 

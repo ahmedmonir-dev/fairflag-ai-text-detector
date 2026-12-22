@@ -7,6 +7,7 @@ import os
 import re
 import json
 import warnings
+
 warnings.filterwarnings("ignore")
 
 import numpy as np
@@ -18,7 +19,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.feature_selection import mutual_info_classif
 from scipy.stats import pointbiserialr
 
-# 0) Config 
+# 0) Config
 # Raw input and cleaned datasets live in data/; EDA reports and plots go to artifacts/eda/.
 DATA_DIR = os.environ.get("DATA_DIR", "data")
 IN_CSV = os.path.join(DATA_DIR, "AI_Human.csv")
@@ -42,23 +43,25 @@ MIN_TEXT_LEN = 1  # filter out rows with empty/near-empty text post-clean
 df = pd.read_csv(IN_CSV)
 
 # Basic checks
-assert "text" in df.columns, "Input must contain a 'text' column." # text data
-assert "generated" in df.columns, "Input must contain a 'generated' column (0/1)." # label column
+assert "text" in df.columns, "Input must contain a 'text' column."  # text data
+assert "generated" in df.columns, "Input must contain a 'generated' column (0/1)."  # label column
 
 # Ensure labels are ints 0/1
 if df["generated"].dtype not in (np.int64, np.int32, int, np.int8, np.int16):
     df["generated"] = df["generated"].astype(int)
 
+
 # 2) Clean text (light normalization)
 def clean_text(t: str) -> str:
     t = str(t)
     t = t.lower()
-    t = re.sub(r'<[^>]+>', ' ', t)                      # strip HTML tags
-    t = re.sub(r'http\S+|www\S+', ' ', t)               # URLs
-    t = re.sub(r'\S+@\S+\.\S+', ' ', t)                 # emails
-    t = re.sub(r'[\r\n\t]+', ' ', t)                    # control whitespace
-    t = re.sub(r'\s+', ' ', t)                          # collapse spaces
+    t = re.sub(r"<[^>]+>", " ", t)  # strip HTML tags
+    t = re.sub(r"http\S+|www\S+", " ", t)  # URLs
+    t = re.sub(r"\S+@\S+\.\S+", " ", t)  # emails
+    t = re.sub(r"[\r\n\t]+", " ", t)  # control whitespace
+    t = re.sub(r"\s+", " ", t)  # collapse spaces
     return t.strip()
+
 
 # Drop obvious NA, then clean
 df = df.dropna(subset=["text"])
@@ -73,69 +76,107 @@ after = len(df)
 df["text_length"] = df["clean_text"].str.len()
 df = df[df["text_length"] >= MIN_TEXT_LEN].copy()
 
+
 # 3) Derived features
 def sentence_count(s: str) -> int:
     # naive split by punctuation
-    parts = re.split(r'[.!?]+', s)
-    return int(sum(1 for p in parts if p.strip())) # count non-empty parts
+    parts = re.split(r"[.!?]+", s)
+    return int(sum(1 for p in parts if p.strip()))  # count non-empty parts
+
 
 def count_pattern(s: str, pattern: str) -> int:
-    return len(re.findall(pattern, s)) # count occurrences of regex pattern
+    return len(re.findall(pattern, s))  # count occurrences of regex pattern
+
 
 def safe_div(a, b):
     return (a / b) if b else 0.0  # avoid div-by-zero
 
+
 def unique_word_count(s: str) -> int:
     words = [w for w in s.split() if w]
-    return len(set(words)) # unique words
+    return len(set(words))  # unique words
+
 
 def stopword_count(s: str) -> int:
     words = [w for w in s.split() if w]
-    return sum(1 for w in words if w in ENGLISH_STOP_WORDS) # count stopwords
+    return sum(1 for w in words if w in ENGLISH_STOP_WORDS)  # count stopwords
+
 
 # core counts
-df["word_count"] = df["clean_text"].apply(lambda x: len(x.split())) # Word count
-df["avg_word_len"] = df.apply(lambda r: safe_div(r["text_length"], r["word_count"]), axis=1) # Avg word length
-df["sentence_count"] = df["clean_text"].apply(sentence_count) # Sentence count
+df["word_count"] = df["clean_text"].apply(lambda x: len(x.split()))  # Word count
+df["avg_word_len"] = df.apply(
+    lambda r: safe_div(r["text_length"], r["word_count"]), axis=1
+)  # Avg word length
+df["sentence_count"] = df["clean_text"].apply(sentence_count)  # Sentence count
 
 # character class features
-df["digit_count"] = df["clean_text"].apply(lambda x: sum(ch.isdigit() for ch in x)) # digits count
-df["upper_count"] = df["text"].apply(lambda x: sum(ch.isupper() for ch in str(x)))  # uppercase count (from original text)
-df["punct_count"] = df["clean_text"].apply(lambda x: count_pattern(x, r"[^\w\s]")) # punctuation count
+df["digit_count"] = df["clean_text"].apply(lambda x: sum(ch.isdigit() for ch in x))  # digits count
+df["upper_count"] = df["text"].apply(
+    lambda x: sum(ch.isupper() for ch in str(x))
+)  # uppercase count (from original text)
+df["punct_count"] = df["clean_text"].apply(
+    lambda x: count_pattern(x, r"[^\w\s]")
+)  # punctuation count
 
 # ratios
-df["digit_ratio"] = df.apply(lambda r: safe_div(r["digit_count"], r["text_length"]), axis=1) # digits / chars
-df["upper_ratio"] = df.apply(lambda r: safe_div(r["upper_count"], max(1, len(str(r["text"])))), axis=1) # uppercase / chars (orig text)
-df["punct_ratio"] = df.apply(lambda r: safe_div(r["punct_count"], r["text_length"]), axis=1) # punctuation / chars
-df["sent_per_100w"] = df.apply(lambda r: 100 * safe_div(r["sentence_count"], r["word_count"]), axis=1) # sentences per 100 words
+df["digit_ratio"] = df.apply(
+    lambda r: safe_div(r["digit_count"], r["text_length"]), axis=1
+)  # digits / chars
+df["upper_ratio"] = df.apply(
+    lambda r: safe_div(r["upper_count"], max(1, len(str(r["text"])))), axis=1
+)  # uppercase / chars (orig text)
+df["punct_ratio"] = df.apply(
+    lambda r: safe_div(r["punct_count"], r["text_length"]), axis=1
+)  # punctuation / chars
+df["sent_per_100w"] = df.apply(
+    lambda r: 100 * safe_div(r["sentence_count"], r["word_count"]), axis=1
+)  # sentences per 100 words
 
 # lexical diversity
-df["unique_words"] = df["clean_text"].apply(unique_word_count) # unique word count
-df["type_token_ratio"] = df.apply(lambda r: safe_div(r["unique_words"], r["word_count"]), axis=1) # TTR
+df["unique_words"] = df["clean_text"].apply(unique_word_count)  # unique word count
+df["type_token_ratio"] = df.apply(
+    lambda r: safe_div(r["unique_words"], r["word_count"]), axis=1
+)  # TTR
 
 # stopwords
-df["stopword_count"] = df["clean_text"].apply(stopword_count) # stopword count
-df["stopword_ratio"] = df.apply(lambda r: safe_div(r["stopword_count"], r["word_count"]), axis=1) # stopwords / words
+df["stopword_count"] = df["clean_text"].apply(stopword_count)  # stopword count
+df["stopword_ratio"] = df.apply(
+    lambda r: safe_div(r["stopword_count"], r["word_count"]), axis=1
+)  # stopwords / words
 
-df["very_short_flag"] = (df["word_count"] < 3).astype(int) # very short texts
+df["very_short_flag"] = (df["word_count"] < 3).astype(int)  # very short texts
 
 # 4) EDA summaries (prints + CSVs)
 # Missing values report
-missing = df.isna().sum().sort_values(ascending=False).rename("missing_count").to_frame() # count missing
-missing["missing_ratio"] = (missing["missing_count"] / len(df)).round(6) # ratio
+missing = (
+    df.isna().sum().sort_values(ascending=False).rename("missing_count").to_frame()
+)  # count missing
+missing["missing_ratio"] = (missing["missing_count"] / len(df)).round(6)  # ratio
 missing.to_csv(MISSING_DUMP, index=True)
 
 print("\n=== DATA INFO ===")
-print(df.info()) 
+print(df.info())
 
 print("\n=== LABEL BALANCE ===")
-print(df["generated"].value_counts(dropna=False)) 
+print(df["generated"].value_counts(dropna=False))
 print(df["generated"].value_counts(normalize=True).round(4))
 
 desc_cols = [
-    "text_length","word_count","avg_word_len","sentence_count",
-    "digit_count","upper_count","punct_count","digit_ratio","upper_ratio","punct_ratio",
-    "sent_per_100w","unique_words","type_token_ratio","stopword_count","stopword_ratio"
+    "text_length",
+    "word_count",
+    "avg_word_len",
+    "sentence_count",
+    "digit_count",
+    "upper_count",
+    "punct_count",
+    "digit_ratio",
+    "upper_ratio",
+    "punct_ratio",
+    "sent_per_100w",
+    "unique_words",
+    "type_token_ratio",
+    "stopword_count",
+    "stopword_ratio",
 ]
 desc = df[desc_cols].describe().T
 desc.to_csv(DESC_DUMP)
@@ -161,7 +202,9 @@ X_mi = df[numeric_cols].fillna(0.0).values
 y = df["generated"].values
 try:
     mi_vals = mutual_info_classif(X_mi, y, discrete_features=False, random_state=42)
-    mi_df = pd.DataFrame({"feature": numeric_cols, "mutual_info": mi_vals}).sort_values("mutual_info", ascending=False)
+    mi_df = pd.DataFrame({"feature": numeric_cols, "mutual_info": mi_vals}).sort_values(
+        "mutual_info", ascending=False
+    )
     mi_df.to_csv(MI_DUMP, index=False)
     print("\n=== MUTUAL INFORMATION (saved) ===")
     print(mi_df.head(10))
@@ -172,7 +215,9 @@ except Exception as e:
 features_df = df[numeric_cols].copy()
 scaler = StandardScaler()
 features_std = scaler.fit_transform(features_df.fillna(0.0).values)
-features_std_df = pd.DataFrame(features_std, columns=[f"{c}_z" for c in numeric_cols], index=df.index)
+features_std_df = pd.DataFrame(
+    features_std, columns=[f"{c}_z" for c in numeric_cols], index=df.index
+)
 
 # binning for two interpretable features
 # try:
@@ -194,30 +239,37 @@ full_feat.to_csv(FEATURES_DUMP, index=False)
 std_feat_out = pd.concat([df[["generated"]], features_std_df], axis=1)
 std_feat_out.to_csv(FEATURES_STD_DUMP, index=False)
 
+
 # 8) Plots (saved to artifacts/plots)
 def save_hist(series: pd.Series, title: str, xlabel: str, fname: str, bins=50):
     plt.figure()
     series.hist(bins=bins)
     plt.title(title)
-    plt.xlabel(xlabel); plt.ylabel("count")
+    plt.xlabel(xlabel)
+    plt.ylabel("count")
     plt.tight_layout()
     plt.savefig(os.path.join(PLOTS_DIR, fname))
     plt.close()
 
+
 def save_box_by_label(series: pd.Series, label: pd.Series, title: str, xlabel: str, fname: str):
     plt.figure()
     data = [series[label == 0], series[label == 1]]
-    plt.boxplot(data, labels=["Human(0)","AI(1)"], showfliers=False)
-    plt.title(title); plt.xlabel(xlabel); plt.ylabel("value")
+    plt.boxplot(data, labels=["Human(0)", "AI(1)"], showfliers=False)
+    plt.title(title)
+    plt.xlabel(xlabel)
+    plt.ylabel("value")
     plt.tight_layout()
     plt.savefig(os.path.join(PLOTS_DIR, fname))
     plt.close()
+
 
 # Label balance
 plt.figure()
 df["generated"].value_counts().sort_index().plot(kind="bar")
 plt.title("Label Distribution (0=Human, 1=AI)")
-plt.xlabel("generated"); plt.ylabel("count")
+plt.xlabel("generated")
+plt.ylabel("count")
 plt.tight_layout()
 plt.savefig(os.path.join(PLOTS_DIR, "label_distribution.png"))
 plt.close()
@@ -231,7 +283,17 @@ save_hist(df["type_token_ratio"], "Type-Token Ratio", "ratio", "hist_type_token_
 save_hist(df["stopword_ratio"], "Stopword Ratio", "ratio", "hist_stopword_ratio.png")
 
 # Boxplots vs label for separability intuition
-for col in ["text_length","word_count","avg_word_len","sentence_count","type_token_ratio","stopword_ratio","digit_ratio","punct_ratio","sent_per_100w"]:
+for col in [
+    "text_length",
+    "word_count",
+    "avg_word_len",
+    "sentence_count",
+    "type_token_ratio",
+    "stopword_ratio",
+    "digit_ratio",
+    "punct_ratio",
+    "sent_per_100w",
+]:
     save_box_by_label(df[col], df["generated"], f"{col} by Label", col, f"box_{col}_by_label.png")
 
 # 9) Metadata
@@ -261,7 +323,7 @@ meta = {
         "pointbiserial_corr_csv": os.path.abspath(CORR_DUMP),
         "mutual_info_csv": os.path.abspath(MI_DUMP),
         "plots_dir": os.path.abspath(PLOTS_DIR),
-    }
+    },
 }
 with open(META_DUMP, "w", encoding="utf-8") as f:
     json.dump(meta, f, indent=2)

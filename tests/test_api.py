@@ -7,6 +7,7 @@ from conftest import AI_TEXT, HUMAN_TEXT
 
 # ---------- health and errors ----------
 
+
 def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
@@ -44,6 +45,7 @@ def test_internal_errors_do_not_leak_details(client, monkeypatch):
 
 # ---------- /predict ----------
 
+
 def test_predict_ok(client):
     r = client.post("/predict", json={"text": AI_TEXT})
     assert r.status_code == 200
@@ -79,6 +81,7 @@ def test_oversized_body_is_rejected(client):
 
 # ---------- /feedback ----------
 
+
 def test_feedback_is_stored(client):
     r = client.post("/feedback", json={"text": HUMAN_TEXT, "true_label": "Human"})
     assert r.status_code == 200
@@ -89,7 +92,9 @@ def test_feedback_is_stored(client):
 
 def test_feedback_validation(client):
     assert client.post("/feedback", json={"text": AI_TEXT}).status_code == 400
-    assert client.post("/feedback", json={"text": AI_TEXT, "true_label": "maybe"}).status_code == 400
+    assert (
+        client.post("/feedback", json={"text": AI_TEXT, "true_label": "maybe"}).status_code == 400
+    )
     assert client.post("/feedback", json={"text": AI_TEXT, "true_label": True}).status_code == 400
     assert client.post("/feedback", json={"true_label": 1}).status_code == 400
 
@@ -109,6 +114,7 @@ def test_concurrent_feedback_writes_do_not_corrupt_the_file(client):
 
 
 # ---------- /download-feedback ----------
+
 
 def test_download_disabled_without_admin_key(client):
     assert client.get("/download-feedback").status_code == 503

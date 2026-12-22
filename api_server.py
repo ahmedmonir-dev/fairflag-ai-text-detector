@@ -62,6 +62,7 @@ except ImportError:  # Windows: fall back to the in-process lock only
 
 # ---------- Logging ----------
 
+
 class JsonFormatter(logging.Formatter):
     """One JSON object per line, so a log platform can search and filter."""
 
@@ -72,8 +73,15 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        for key in ("request_id", "path", "method", "status", "duration_ms",
-                    "prediction", "model_version"):
+        for key in (
+            "request_id",
+            "path",
+            "method",
+            "status",
+            "duration_ms",
+            "prediction",
+            "model_version",
+        ):
             if hasattr(record, key):
                 entry[key] = getattr(record, key)
         if record.exc_info:
@@ -101,8 +109,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 FEEDBACK_PATH = Path(os.environ.get("FEEDBACK_PATH", PROJECT_ROOT / "feedback_store.csv"))
 
 MIN_TEXT_CHARS = 250
-MAX_TEXT_CHARS = 20_000                         # about 3,000 words
-app.config["MAX_CONTENT_LENGTH"] = 256 * 1024   # reject bodies over 256 KB
+MAX_TEXT_CHARS = 20_000  # about 3,000 words
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024  # reject bodies over 256 KB
 
 _feedback_lock = threading.Lock()
 
@@ -117,6 +125,7 @@ def _admin_key():
 
 
 # ---------- Request IDs and access logs ----------
+
 
 @app.before_request
 def _start_request():
@@ -163,6 +172,7 @@ def _unexpected_error(e):
 
 # ---------- Helpers ----------
 
+
 def _normalize_true_label(raw):
     """
     Convert various user labels into 0/1 (1 = AI).
@@ -194,9 +204,7 @@ def _read_text_field(data, max_chars=MAX_TEXT_CHARS):
     if not text:
         return None, _error("Invalid input: 'text' cannot be empty.", 400)
     if len(text) > max_chars:
-        return None, _error(
-            f"Input too long: please provide at most {max_chars} characters.", 400
-        )
+        return None, _error(f"Input too long: please provide at most {max_chars} characters.", 400)
     return text, None
 
 
@@ -224,12 +232,14 @@ def _append_feedback(text: str, true_label: int):
             writer = csv.writer(f)
             if f.tell() == 0:
                 writer.writerow(["timestamp", "true_label", "model_version", "text"])
-            writer.writerow([
-                datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                true_label,
-                MODEL["model_version"],
-                text,
-            ])
+            writer.writerow(
+                [
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    true_label,
+                    MODEL["model_version"],
+                    text,
+                ]
+            )
             f.flush()
         finally:
             if fcntl:
@@ -237,6 +247,7 @@ def _append_feedback(text: str, true_label: int):
 
 
 # ---------- Routes ----------
+
 
 @app.route("/", methods=["GET"])
 def index():
@@ -259,9 +270,7 @@ def predict():
     if err:
         return err
     if len(text) < MIN_TEXT_CHARS:
-        return _error(
-            f"Input too short: please provide at least {MIN_TEXT_CHARS} characters.", 400
-        )
+        return _error(f"Input too short: please provide at least {MIN_TEXT_CHARS} characters.", 400)
 
     pred_raw, label_human, score, confidence = predict_text(text)
     logger.info(
@@ -272,14 +281,16 @@ def predict():
             "model_version": MODEL["model_version"],
         },
     )
-    return jsonify({
-        "prediction": label_human,        # "AI-generated" or "Human-written"
-        "label_raw": int(pred_raw),       # 1 = AI, 0 = Human
-        "score": float(score),            # SVM margin
-        "confidence": float(confidence),  # probability of the predicted class
-        "calibrated": MODEL["calibrated"],
-        "model_version": MODEL["model_version"],
-    }), 200
+    return jsonify(
+        {
+            "prediction": label_human,  # "AI-generated" or "Human-written"
+            "label_raw": int(pred_raw),  # 1 = AI, 0 = Human
+            "score": float(score),  # SVM margin
+            "confidence": float(confidence),  # probability of the predicted class
+            "calibrated": MODEL["calibrated"],
+            "model_version": MODEL["model_version"],
+        }
+    ), 200
 
 
 @app.route("/feedback", methods=["POST"])
