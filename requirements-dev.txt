@@ -1,7 +1,8 @@
-# Tests, linting, the command-line client and the plots in Cleaning.py
+# Tests, linting, the command-line client the plots in Cleaning.py and data_pipeline
 -r requirements.txt
 pytest==8.4.2
 requests==2.32.5
+pyarrow==22.0.0  # reads parquet files in data_pipeline
 matplotlib==3.11.2
 ruff==0.17.8
 pre-commit==4.7.0

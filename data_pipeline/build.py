@@ -1,11 +1,12 @@
-"""Rebuild the v3 dataset from its pinned sources and print its hash.
+"""Rebuild a training dataset from its pinned sources and print its hash.
 
-    python -m data_pipeline.build
+    python -m data_pipeline.build                # v3
+    python -m data_pipeline.build --version v4   # v3 plus texts by newer AI models
 
 Needs data/AI_Human_Cleaned.csv (Cleaning.py) and data/test_texts/ (the frozen evaluation suites:
 *.jsonl and split.csv). Everything else is downloaded to data/raw/ on the first run. Writes
-data/v3/{train,validation}.csv and data_pipeline/manifest.json. Fails if any training text is a
-near-copy of a test text.
+data/<version>/{train,validation}.csv and the version's manifest in data_pipeline/. Fails if any
+training text is a near-copy of a test text.
 """
 
 import argparse
@@ -34,7 +35,10 @@ from data_pipeline.neardup import (
 from data_pipeline.text import build_vocabulary, long_enough, normalise, unknown_word_share
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = Path(__file__).with_name("manifest.json")
+MANIFESTS = {
+    "v3": Path(__file__).with_name("manifest.json"),
+    "v4": Path(__file__).with_name("manifest_v4.json"),
+}
 MAX_UNKNOWN = 0.10  # altered copies replace letters inside common words
 VALIDATION_SHARE = 0.10
 # The final check uses other settings than the filter, so it can catch the filter's mistakes. Below
@@ -74,7 +78,9 @@ def load_test_texts(raw_dir: Path, extra_dir: Path, workers: int) -> pd.DataFram
     return tests
 
 
-def load_candidates(data_dir: Path, raw_dir: Path, workers: int) -> pd.DataFrame:
+def load_candidates(
+    data_dir: Path, raw_dir: Path, workers: int, version: str = "v3"
+) -> pd.DataFrame:
     base = sources.load_base(data_dir / "AI_Human_Cleaned.csv")
     held_out = pd.read_csv(data_dir / "test_texts" / "split.csv")["row"]
     base = base.drop(index=held_out)
@@ -86,6 +92,8 @@ def load_candidates(data_dir: Path, raw_dir: Path, workers: int) -> pd.DataFrame
         sources.load_asap(raw_dir),
         base,
     ]
+    if version == "v4":
+        frames += [sources.load_hape2(raw_dir), sources.load_dropslop(raw_dir)]
     df = pd.concat(frames, ignore_index=True)
     df["text"] = normalise_all(df["text"], workers)
     df["n_words"] = df["text"].str.count(" ") + 1
@@ -194,15 +202,18 @@ def summary(df: pd.DataFrame) -> dict:
 def main(argv: list[str] | None = None, exit_with: Callable[[int], None] = sys.exit) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--data-dir", type=Path, default=ROOT / "data")
+    ap.add_argument("--version", choices=sorted(MANIFESTS), default="v3")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument(
         "--update-manifest", action="store_true", help="accept a new hash after a planned change"
     )
     args = ap.parse_args(argv)
-    raw_dir, out_dir = args.data_dir / "raw", args.data_dir / "v3"
+    raw_dir, out_dir = args.data_dir / "raw", args.data_dir / args.version
+    manifest_path = MANIFESTS[args.version]
 
     tests = load_test_texts(raw_dir, args.data_dir / "test_texts", args.workers)
-    df, report = build(load_candidates(args.data_dir, raw_dir, args.workers), tests, args.workers)
+    candidates = load_candidates(args.data_dir, raw_dir, args.workers, args.version)
+    df, report = build(candidates, tests, args.workers)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     for split, part in df.groupby("split"):
@@ -221,7 +232,9 @@ def main(argv: list[str] | None = None, exit_with: Callable[[int], None] = sys.e
         **summary(df),
         "dropped": report,
     }
-    expected = json.loads(MANIFEST.read_text())["dataset_sha256"] if MANIFEST.exists() else None
+    expected = None
+    if manifest_path.exists():
+        expected = json.loads(manifest_path.read_text())["dataset_sha256"]
     print(json.dumps(manifest, indent=2))
     print(f"\ndataset sha256: {digest}")
     copies = report["check"]["near-copies of test texts"]
@@ -230,7 +243,7 @@ def main(argv: list[str] | None = None, exit_with: Callable[[int], None] = sys.e
         print("FAILED: training data contains near-copies of test texts")
         return exit_with(1)
     if expected in (None, digest) or args.update_manifest:
-        MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         print("matches the manifest" if expected == digest else "manifest written")
         return exit_with(0)
     print(f"FAILED: the manifest expects {expected}. Use --update-manifest after a planned change.")
