@@ -63,6 +63,7 @@ people's writing. See `research/RESULTS.md`; fixing this is the current work.
 │   ├── migrations/              #   D1 schema
 │   ├── test/                    #   parity tests against Python
 │   └── wrangler.toml
+├── data_pipeline/               # builds the v3 training dataset, see DATA_CARD.md
 ├── training/
 │   ├── train.py                 # train, calibrate, evaluate, version, promote
 │   ├── export_for_worker.py     # model bundle -> worker/model/model.json

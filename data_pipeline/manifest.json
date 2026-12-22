@@ -1,0 +1,203 @@
+{
+  "dataset_sha256": "885fcdcf58807091beb9eebc7df8e7037c126b19fdf258a49cb42c3a9863ddb0",
+  "test_texts_sha256": "a0b8e581bddc92c20816d7072b7baf418c6f9cd2c21725f59c226df8985eccae",
+  "settings": {
+    "same text at 3-word overlap": 0.3,
+    "test copy at 3-word overlap": 0.2,
+    "altered test copy at word similarity": 0.65,
+    "max share of unknown words": 0.1,
+    "max texts per domain and label": 15000
+  },
+  "rows": 53222,
+  "by split": {
+    "train": {
+      "human": 23960,
+      "ai": 23964
+    },
+    "validation": {
+      "human": 2651,
+      "ai": 2647
+    }
+  },
+  "by domain": {
+    "abstracts": {
+      "human": 1739,
+      "ai": 1739
+    },
+    "books": {
+      "human": 1336,
+      "ai": 1336
+    },
+    "essay": {
+      "human": 14994,
+      "ai": 14994
+    },
+    "news": {
+      "human": 1312,
+      "ai": 1312
+    },
+    "poetry": {
+      "human": 1527,
+      "ai": 1527
+    },
+    "recipes": {
+      "human": 1636,
+      "ai": 1636
+    },
+    "reddit": {
+      "human": 1675,
+      "ai": 1675
+    },
+    "reviews": {
+      "human": 661,
+      "ai": 661
+    },
+    "wiki": {
+      "human": 1731,
+      "ai": 1731
+    }
+  },
+  "by source": {
+    "asap2": {
+      "human": 3928,
+      "ai": 0
+    },
+    "base": {
+      "human": 3948,
+      "ai": 14994
+    },
+    "elife": {
+      "human": 2360,
+      "ai": 0
+    },
+    "openstax": {
+      "human": 4758,
+      "ai": 0
+    },
+    "raid": {
+      "human": 11617,
+      "ai": 11617
+    }
+  },
+  "by generator": {
+    "chatgpt": {
+      "human": 0,
+      "ai": 946
+    },
+    "cohere": {
+      "human": 0,
+      "ai": 1217
+    },
+    "cohere-chat": {
+      "human": 0,
+      "ai": 1157
+    },
+    "gpt2": {
+      "human": 0,
+      "ai": 1195
+    },
+    "gpt3": {
+      "human": 0,
+      "ai": 876
+    },
+    "gpt4": {
+      "human": 0,
+      "ai": 783
+    },
+    "human": {
+      "human": 26611,
+      "ai": 0
+    },
+    "llama-chat": {
+      "human": 0,
+      "ai": 937
+    },
+    "mistral": {
+      "human": 0,
+      "ai": 1114
+    },
+    "mistral-chat": {
+      "human": 0,
+      "ai": 1186
+    },
+    "mpt": {
+      "human": 0,
+      "ai": 1184
+    },
+    "mpt-chat": {
+      "human": 0,
+      "ai": 1022
+    },
+    "unknown": {
+      "human": 0,
+      "ai": 14994
+    }
+  },
+  "length AUC": {
+    "abstracts": 0.482,
+    "books": 0.493,
+    "essay": 0.501,
+    "news": 0.487,
+    "poetry": 0.499,
+    "recipes": 0.487,
+    "reddit": 0.486,
+    "reviews": 0.491,
+    "wiki": 0.509,
+    "all": 0.499
+  },
+  "dropped": {
+    "candidates": {
+      "asap2": 24728,
+      "base": 457101,
+      "elife": 2381,
+      "openstax": 4880,
+      "raid": 93390
+    },
+    "too short": {
+      "base": 62,
+      "raid": 1776
+    },
+    "altered spelling": {
+      "base": 9826
+    },
+    "same text labelled both human and AI": {
+      "asap2": 2,
+      "base": 1998,
+      "openstax": 2,
+      "raid": 276
+    },
+    "near-copy of a kept text": {
+      "asap2": 61,
+      "base": 388496,
+      "openstax": 70,
+      "raid": 3950
+    },
+    "near-copy of a test text": {
+      "asap2": 494,
+      "base": 2450,
+      "elife": 21,
+      "openstax": 50,
+      "raid": 1356
+    },
+    "altered copy of a test text": {},
+    "distinct texts": {
+      "asap2": 24171,
+      "base": 54269,
+      "elife": 2360,
+      "openstax": 4758,
+      "raid": 86032
+    },
+    "left out to balance domain and length": {
+      "asap2": 20243,
+      "base": 35327,
+      "elife": 0,
+      "openstax": 0,
+      "raid": 62798
+    },
+    "check": {
+      "rule": "shares 20% or more of 8-word sequences",
+      "near-copies of test texts": 0,
+      "highest overlap": 0.1359
+    }
+  }
+}
