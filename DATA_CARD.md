@@ -1,4 +1,6 @@
-# Data card: v3 training dataset
+# Data card: training datasets v3 and v4
+
+This first part describes v3. [v4](#v4-v3-plus-texts-by-newer-ai-models) adds texts by newer AI models.
 
 53,222 English texts, half human and half AI, in nine kinds of writing. Rebuild it with:
 
@@ -96,3 +98,68 @@ human, the opposite of this repo. A test checks the flip against MAGE's own `src
   behaviour, but an easy clue.
 - **Serving must match.** Use `data_pipeline.text.normalise` at prediction time too. That changes
   `preprocess_utils.py`, so `worker/src/model.js` needs the same change and new parity tests.
+
+# v4: v3 plus texts by newer AI models
+
+63,856 texts, half human and half AI. v3 stays as it is, so models trained on it remain comparable.
+
+```bash
+python -m data_pipeline.build --version v4    # numbers in data_pipeline/manifest_v4.json
+```
+
+SHA-256 of the rows: `84aff2af76ae8022b2df0725926fc4da5f68e4a7f68e81634660b2a30987fbc3`
+
+The inputs, build steps and checks are the same as for v3. 98.8% of v3's rows are also in v4, in the same split.
+No training text is a near-copy of a test text (highest 8-word overlap 13.6%).
+
+## What is new
+
+| Source | Used | What it is | Licence |
+|---|---|---|---|
+| [HAP-E-2](https://huggingface.co/datasets/browndw/human-ai-parallel-corpus-2) | 5,317 human, 5,317 AI | What a person wrote next, and what each model wrote next, after the same 500 words. Academic (1,219 per label), blogs (1,440), fiction (1,359), news articles (1,299) | MIT for the collection |
+| [DropSlop student essays](https://huggingface.co/datasets/dropslop/ai-tells-student-essays) | 538 AI | Essays on US school prompts, written in December 2026 | CC BY 4.0 |
+
+Models: GPT-5 mini, GPT-4o, GPT-4o mini, Gemma 2 27B, Llama 3 70B (HAP-E-2, about 1,060 each); GPT-5.4 mini,
+Gemini 3.8 Flash, Claude Sonnet 5.5, Claude Haiku 5.5 (DropSlop, 117 to 147 each).
+
+In HAP-E-2 both labels cover the same documents, so topic does not give the label away there.
+
+As with RAID, HAP-E-2's MIT licence does not settle the rights in its human texts (Elsevier open-access
+articles, US news sites, Project Gutenberg, blogger.com). Train on them, but don't republish them.
+
+## What was changed or left out
+
+- **HAP-E-2's Claude Haiku 4.5 file is not used.** Its texts are filed under the wrong documents: 0 of 500
+  sampled were closest to their own opening, against 79% to 89% for the models used here.
+- **HAP-E-2's podcasts and film scripts are not used.** They are not prose.
+- **Every HAP-E-2 text is cut at a sentence end**, at a target of 120 to 400 words that is the same for all
+  versions of a document. The models were asked for exactly 500 words, so length alone gave them away.
+- **Spaces before punctuation and double hyphens** are cleaned in both labels. They were common in the human
+  texts and rare in the AI ones.
+- **Titles, signatures and notes** ("A Grade 8 Student", "Note: the article wasn't included") are removed from
+  the DropSlop essays, because they come from that study's prompt.
+
+## Does it help?
+
+One-off check: the same simple model (word TF-IDF and logistic regression) trained on each version and scored
+on v4's validation rows. No test suite was used. The rows come from the same sources as v4's training data, so
+this shows that v3 misses newer models, not how v4 does on unseen sources.
+
+| | Trained on v3 | Trained on v4 |
+|---|---|---|
+| HAP-E-2 accuracy | 75.5% | 91.0% |
+| GPT-5 mini texts caught (99) | 14% | 80% |
+| GPT-4o texts caught (98) | 78% | 98% |
+| HAP-E-2 human texts flagged as AI | 12.6% | 10.5% |
+| Human essays flagged as AI | 1.4% | 2.1% |
+| Accuracy on v3's validation rows | 91.9% | 91.6% |
+
+## Limits of v4
+
+- **The formal essay gap is only partly closed.** Academic articles now have AI counterparts. The eLife and
+  OpenStax essays still have none.
+- **Few texts by the newest models:** 538, all on 15 school prompts.
+- **More test domains are no longer unseen.** v4 has academic and news articles, so MAGE's PubMed and CNN sets
+  are close to seen domains, and Ghostbuster's news set is closer than before.
+- **Blog posts can be explicit or personal.** They come from a public blogger.com corpus.
+- The other limits of v3 apply too.
