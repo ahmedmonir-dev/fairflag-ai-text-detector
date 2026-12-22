@@ -34,7 +34,7 @@ OLD = ROOT / "artifacts"
 OUT = OLD / "models" / "v1"
 
 
-def main():
+def main() -> None:
     vectorizer = load(OLD / "tfidf_vectorizer_small.pkl")
     scaler15 = load(OLD / "numeric_scaler.pkl")
     svm = load(OLD / "models" / "linear_svm_combo.joblib")

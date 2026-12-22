@@ -81,11 +81,11 @@ def build_parity(b: ModelBundle) -> dict:
     }
 
 
-def dump(obj):
+def dump(obj: dict) -> str:
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()

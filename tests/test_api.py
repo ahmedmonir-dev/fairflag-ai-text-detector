@@ -1,9 +1,9 @@
 import csv
 import threading
 
-import api_server
 from conftest import AI_TEXT, HUMAN_TEXT
 
+import api_server
 
 # ---------- health and errors ----------
 

@@ -3,21 +3,20 @@
 #          run full EDA on features, compute correlations with label, standardize/bin features,
 #          and save cleaned dumps and artifacts. (No tokenization here.)
 
+import json
 import os
 import re
-import json
 import warnings
 
-warnings.filterwarnings("ignore")
-
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-
-from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
-from sklearn.preprocessing import StandardScaler
-from sklearn.feature_selection import mutual_info_classif
 from scipy.stats import pointbiserialr
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+from sklearn.feature_selection import mutual_info_classif
+from sklearn.preprocessing import StandardScaler
+
+warnings.filterwarnings("ignore")
 
 # 0) Config
 # Raw input and cleaned datasets live in data/; EDA reports and plots go to artifacts/eda/.
@@ -88,7 +87,7 @@ def count_pattern(s: str, pattern: str) -> int:
     return len(re.findall(pattern, s))  # count occurrences of regex pattern
 
 
-def safe_div(a, b):
+def safe_div(a: float, b: float) -> float:
     return (a / b) if b else 0.0  # avoid div-by-zero
 
 
@@ -190,7 +189,7 @@ for col in numeric_cols:
     try:
         r, p = pointbiserialr(df[col].values, df["generated"].values)
         corr_rows.append({"feature": col, "pointbiserial_r": float(r), "p_value": float(p)})
-    except Exception as e:
+    except Exception:
         corr_rows.append({"feature": col, "pointbiserial_r": np.nan, "p_value": np.nan})
 corr_df = pd.DataFrame(corr_rows).sort_values("pointbiserial_r", ascending=False)
 corr_df.to_csv(CORR_DUMP, index=False)
@@ -241,7 +240,7 @@ std_feat_out.to_csv(FEATURES_STD_DUMP, index=False)
 
 
 # 8) Plots (saved to artifacts/plots)
-def save_hist(series: pd.Series, title: str, xlabel: str, fname: str, bins=50):
+def save_hist(series: pd.Series, title: str, xlabel: str, fname: str, bins: int = 50) -> None:
     plt.figure()
     series.hist(bins=bins)
     plt.title(title)
@@ -252,10 +251,12 @@ def save_hist(series: pd.Series, title: str, xlabel: str, fname: str, bins=50):
     plt.close()
 
 
-def save_box_by_label(series: pd.Series, label: pd.Series, title: str, xlabel: str, fname: str):
+def save_box_by_label(
+    series: pd.Series, label: pd.Series, title: str, xlabel: str, fname: str
+) -> None:
     plt.figure()
     data = [series[label == 0], series[label == 1]]
-    plt.boxplot(data, labels=["Human(0)", "AI(1)"], showfliers=False)
+    plt.boxplot(data, tick_labels=["Human(0)", "AI(1)"], showfliers=False)
     plt.title(title)
     plt.xlabel(xlabel)
     plt.ylabel("value")
@@ -313,7 +314,6 @@ meta = {
     ],
     "engineered_features": numeric_cols,
     "standardized_features_suffix": "_z",
-    "binned_features": ["text_length_decile", "word_count_decile"],
     "artifacts": {
         "clean_dump": os.path.abspath(CLEAN_DUMP),
         "features_dump": os.path.abspath(FEATURES_DUMP),

@@ -10,7 +10,10 @@ the same source passages; keep it in train.
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-import pandas as pd, numpy as np, time, collections
+import time
+
+import numpy as np
+import pandas as pd
 from sklearn.model_selection import train_test_split
 
 t0 = time.time()

@@ -17,11 +17,16 @@ ModelBundle.featurize, so the three can't drift apart.
 """
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 from joblib import dump, load
+from numpy.typing import ArrayLike
 from scipy.sparse import csr_matrix, hstack
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import LinearSVC
 
 from preprocess_utils import NUMERIC_COLS, clean_text, compute_numeric_features
 
@@ -38,7 +43,7 @@ NUMERIC_KEEP = [
 _KEEP_IDX = [NUMERIC_COLS.index(f) for f in NUMERIC_KEEP]
 
 
-def numeric_features(raw_texts):
+def numeric_features(raw_texts: Sequence[str]) -> np.ndarray:
     """(n, 7) array of the kept stylistic features, computed from raw text."""
     return np.vstack([compute_numeric_features(t)[_KEEP_IDX] for t in raw_texts])
 
@@ -48,7 +53,14 @@ def read_current(models_dir: Path) -> str:
 
 
 class ModelBundle:
-    def __init__(self, vectorizer, selected_indices, scaler, svm, card):
+    def __init__(
+        self,
+        vectorizer: TfidfVectorizer,
+        selected_indices: np.ndarray,
+        scaler: StandardScaler,
+        svm: LinearSVC,
+        card: dict,
+    ) -> None:
         self.vectorizer = vectorizer
         self.selected_indices = np.asarray(selected_indices, dtype=np.int64)
         self.scaler = scaler
@@ -62,7 +74,7 @@ class ModelBundle:
     # ---------- persistence ----------
 
     @classmethod
-    def load(cls, path):
+    def load(cls, path: str | Path) -> "ModelBundle":
         path = Path(path)
         card = json.loads((path / "model_card.json").read_text(encoding="utf-8"))
         bundle = cls(
@@ -75,7 +87,7 @@ class ModelBundle:
         bundle._check()
         return bundle
 
-    def save(self, path):
+    def save(self, path: str | Path) -> None:
         path = Path(path)
         path.mkdir(parents=True, exist_ok=True)
         dump(self.vectorizer, path / "vectorizer.joblib")
@@ -95,16 +107,18 @@ class ModelBundle:
             raise RuntimeError("Scaler does not match NUMERIC_KEEP.")
 
     @property
-    def version(self):
+    def version(self) -> str:
         return self.card["version"]
 
     @property
-    def calibrated(self):
+    def calibrated(self) -> bool:
         return self.cal_a is not None
 
     # ---------- features and scores ----------
 
-    def featurize(self, raw_texts, cleaned_texts=None):
+    def featurize(
+        self, raw_texts: Sequence[str], cleaned_texts: Sequence[str] | None = None
+    ) -> csr_matrix:
         """
         raw_texts: original texts (stylistic features need them).
         cleaned_texts: optional, pass when already cleaned to save time.
@@ -115,11 +129,11 @@ class ModelBundle:
         num = self.scaler.transform(numeric_features(raw_texts)) * self.numeric_weight
         return hstack([X_tfidf, csr_matrix(num)], format="csr")
 
-    def decision(self, X):
+    def decision(self, X: csr_matrix) -> np.ndarray:
         """SVM margin: positive = AI."""
         return self.svm.decision_function(X)
 
-    def prob_ai(self, scores):
+    def prob_ai(self, scores: ArrayLike) -> np.ndarray:
         """
         Probability that the text is AI-generated.
         Calibrated models use Platt scaling: P = 1 / (1 + exp(a * score + b)).
@@ -130,7 +144,7 @@ class ModelBundle:
             return 1.0 / (1.0 + np.exp(self.cal_a * scores + self.cal_b))
         return 1.0 / (1.0 + np.exp(-scores))
 
-    def predict(self, raw_text):
+    def predict(self, raw_text: str) -> tuple[int, float, float]:
         """Returns (label 0/1, score, prob_ai) for one text."""
         score = float(self.decision(self.featurize([raw_text]))[0])
         p = float(self.prob_ai([score])[0])

@@ -7,16 +7,22 @@ ood_ghostbuster.py). Slow: about 25 minutes on 2 cores. Results: research/RESULT
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-import sys, glob, re, time, numpy as np, pandas as pd
+import glob
+import sys
+import time
+
+import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(ROOT))
-from preprocess_utils import clean_text
-from model_bundle import numeric_features
+from scipy.sparse import csr_matrix, hstack
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import LinearSVC
-from sklearn.metrics import roc_auc_score
-from scipy.sparse import hstack, csr_matrix
+
+from model_bundle import numeric_features
+from preprocess_utils import clean_text
 
 t0 = time.time()
 log = lambda *a: print(f"[{time.time() - t0:.0f}s]", *a, flush=True)

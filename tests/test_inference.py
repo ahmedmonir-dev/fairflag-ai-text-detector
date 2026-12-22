@@ -2,9 +2,9 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import AI_TEXT, HUMAN_TEXT
 
 import inference_svm
-from conftest import AI_TEXT, HUMAN_TEXT
 from model_bundle import ModelBundle, read_current
 
 MODELS = Path(inference_svm.MODELS_DIR)

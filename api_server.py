@@ -46,10 +46,10 @@ import os
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from flask import Flask, g, jsonify, request, send_file
+from flask import Flask, Response, g, jsonify, request, send_file
 from werkzeug.exceptions import HTTPException
 
 from inference_svm import model_info, predict_text
@@ -66,9 +66,9 @@ except ImportError:  # Windows: fall back to the in-process lock only
 class JsonFormatter(logging.Formatter):
     """One JSON object per line, so a log platform can search and filter."""
 
-    def format(self, record):
+    def format(self, record: logging.LogRecord) -> str:
         entry = {
-            "time": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "time": datetime.now(UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -136,7 +136,7 @@ def _start_request():
 
 
 @app.after_request
-def _finish_request(response):
+def _finish_request(response: Response) -> Response:
     response.headers["X-Request-ID"] = g.get("request_id", "")
     duration_ms = round((time.perf_counter() - g.get("start", time.perf_counter())) * 1000, 1)
     # Never log the submitted text: it can contain personal data.
@@ -153,18 +153,18 @@ def _finish_request(response):
     return response
 
 
-def _error(message, status):
+def _error(message: str | None, status: int) -> tuple[Response, int]:
     return jsonify({"error": message, "request_id": g.get("request_id")}), status
 
 
 @app.errorhandler(HTTPException)
-def _http_error(e):
+def _http_error(e: HTTPException) -> tuple[Response, int]:
     # JSON for 404, 405, 413 ... instead of Flask's HTML pages.
     return _error(e.description, e.code)
 
 
 @app.errorhandler(Exception)
-def _unexpected_error(e):
+def _unexpected_error(e: Exception) -> tuple[Response, int]:
     # Full details go to the log; the client only gets the request ID.
     logger.exception("unhandled error", extra={"request_id": g.get("request_id")})
     return _error("Internal server error.", 500)
@@ -173,7 +173,7 @@ def _unexpected_error(e):
 # ---------- Helpers ----------
 
 
-def _normalize_true_label(raw):
+def _normalize_true_label(raw: object) -> int:
     """
     Convert various user labels into 0/1 (1 = AI).
 
@@ -193,7 +193,7 @@ def _normalize_true_label(raw):
     raise ValueError(f"Invalid true_label: {raw!r}")
 
 
-def _read_text_field(data, max_chars=MAX_TEXT_CHARS):
+def _read_text_field(data: dict, max_chars: int = MAX_TEXT_CHARS) -> tuple:
     """Validate the 'text' field. Returns (text, None) or (None, error response)."""
     text = data.get("text")
     if text is None:
@@ -234,7 +234,7 @@ def _append_feedback(text: str, true_label: int):
                 writer.writerow(["timestamp", "true_label", "model_version", "text"])
             writer.writerow(
                 [
-                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    datetime.now(UTC).isoformat(timespec="seconds"),
                     true_label,
                     MODEL["model_version"],
                     text,
@@ -250,19 +250,19 @@ def _append_feedback(text: str, true_label: int):
 
 
 @app.route("/", methods=["GET"])
-def index():
+def index() -> Response:
     """Serve the main HTML client."""
     return app.send_static_file("index.html")
 
 
 @app.route("/health", methods=["GET"])
-def health():
+def health() -> Response:
     """Lightweight health check endpoint."""
     return jsonify({"status": "ok", **MODEL, "message": "Backend is running."})
 
 
 @app.route("/predict", methods=["POST"])
-def predict():
+def predict() -> tuple[Response, int]:
     data, err = _json_body()
     if err:
         return err
@@ -294,7 +294,7 @@ def predict():
 
 
 @app.route("/feedback", methods=["POST"])
-def feedback():
+def feedback() -> tuple[Response, int]:
     """Store a user's correction for future retraining."""
     data, err = _json_body()
     if err:
@@ -314,7 +314,7 @@ def feedback():
 
 
 @app.route("/download-feedback", methods=["GET"])
-def download_feedback():
+def download_feedback() -> Response | tuple[Response, int]:
     """
     Admin download of the feedback CSV.
     The key is sent in the X-Admin-Key header (not the URL, where it would end

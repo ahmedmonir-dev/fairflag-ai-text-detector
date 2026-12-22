@@ -25,7 +25,7 @@ import requests
 API_BASE = os.environ.get("API_BASE", "http://localhost:8000").rstrip("/")
 
 
-def call_predict(text: str):
+def call_predict(text: str) -> dict | None:
     """Send text to the /predict endpoint and return JSON or None on error."""
     url = f"{API_BASE}/predict"
     try:
@@ -49,7 +49,7 @@ def call_predict(text: str):
         return None
 
 
-def call_feedback(text: str, true_label: int):
+def call_feedback(text: str, true_label: int) -> None:
     """
     Send feedback to /feedback endpoint.
 
@@ -75,7 +75,7 @@ def call_feedback(text: str, true_label: int):
         print("[INFO] Feedback stored successfully.")
 
 
-def ask_feedback_loop(text: str, prediction_raw: int):
+def ask_feedback_loop(text: str, prediction_raw: int) -> None:
     """
     Ask user if the prediction was correct.
     If not, ask for the true label and send to /feedback.
@@ -109,7 +109,7 @@ def ask_feedback_loop(text: str, prediction_raw: int):
     call_feedback(text, true_label)
 
 
-def main():
+def main() -> None:
     print("\n==============================")
     print("  AI vs Human Text Detector")
     print("  CLI Client (talks to API)")

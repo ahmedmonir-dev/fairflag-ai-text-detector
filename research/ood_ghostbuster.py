@@ -14,12 +14,16 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--version", default="v2")
 ap.add_argument("--data", default=str(ROOT / "data" / "ghostbuster"))
 args = ap.parse_args()
-import sys, glob, re, os, json
+import glob
+import re
+import sys
+
 import numpy as np
 
 sys.path.insert(0, str(ROOT))
-from model_bundle import ModelBundle
 from sklearn.metrics import roc_auc_score
+
+from model_bundle import ModelBundle
 
 b = ModelBundle.load(ROOT / "artifacts" / "models" / args.version)
 

@@ -10,6 +10,7 @@ new, unseen text before applying the saved scaler + SVM model.
 """
 
 import re
+
 import numpy as np
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
@@ -64,7 +65,7 @@ def _count_pattern(s: str, pattern: str) -> int:
     return len(re.findall(pattern, s))
 
 
-def _safe_div(a, b):
+def _safe_div(a: float, b: float) -> float:
     return (a / b) if b else 0.0
 
 

@@ -43,7 +43,7 @@ def model_info() -> dict:
     return {"model": MODEL_NAME, "model_version": b.version, "calibrated": b.calibrated}
 
 
-def predict_text(text):
+def predict_text(text: str) -> tuple[int, str, float, float]:
     """
     Returns:
       pred        -> 0/1 (1 = AI-generated)

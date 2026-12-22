@@ -27,7 +27,7 @@ import json
 import platform
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -78,11 +78,11 @@ SPLIT = dict(test_size=0.20, random_state=42)
 GATE = {"accuracy": 0.001, "roc_auc": 0.0005}
 
 
-def log(msg):
+def log(msg: str) -> None:
     print(f"[{datetime.now():%H:%M:%S}] {msg}", flush=True)
 
 
-def sha256_file(path):
+def sha256_file(path: str | Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
@@ -90,7 +90,7 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def ece(y, p, bins=10):
+def ece(y: np.ndarray, p: np.ndarray, bins: int = 10) -> float:
     """Expected calibration error: average gap between confidence and accuracy."""
     p = np.asarray(p)
     edges = np.linspace(0, 1, bins + 1)
@@ -103,7 +103,7 @@ def ece(y, p, bins=10):
     return float(total)
 
 
-def evaluate(y, scores, prob_ai, label):
+def evaluate(y: np.ndarray, scores: np.ndarray, prob_ai: np.ndarray, label: str) -> dict:
     pred = (prob_ai >= 0.5).astype(int)
     tn, fp, fn, tp = confusion_matrix(y, pred).ravel()
     return {
@@ -124,7 +124,7 @@ def evaluate(y, scores, prob_ai, label):
     }
 
 
-def shortcut_diagnostics(bundle, texts, y):
+def shortcut_diagnostics(bundle: ModelBundle, texts: list[str], y: np.ndarray) -> dict:
     """
     The v1 model learned `student_name` (an anonymisation placeholder that only
     appears in human essays) as a sign of human writing. Remove it and see how
@@ -149,7 +149,7 @@ def shortcut_diagnostics(bundle, texts, y):
     return out
 
 
-def load_feedback(path):
+def load_feedback(path: str | Path) -> pd.DataFrame:
     """Feedback CSV from the API or the Worker: timestamp, true_label, [model_version,] text."""
     fb = pd.read_csv(path)
     fb = fb.dropna(subset=["text", "true_label"])
@@ -162,7 +162,7 @@ def load_feedback(path):
     return fb[["raw", "clean_text", "generated"]].reset_index(drop=True)
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True, help="new version name, e.g. v2")
     ap.add_argument("--data", default=str(ROOT / "data" / "AI_Human_Cleaned.csv"))
@@ -240,7 +240,7 @@ def main():
 
     card = {
         "version": args.version,
-        "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "numeric_keep": NUMERIC_KEEP,
         "numeric_weight": NUMERIC_WEIGHT,
         "calibration": calibration,
