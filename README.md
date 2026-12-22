@@ -42,15 +42,15 @@ What changed in v2:
 - The stylistic-feature scaler is fit on the training split only (v1 fit it on every row,
   including the test split).
 - Confidence is calibrated with Platt scaling, fitted on out-of-fold scores from the training
-  split. v1 reported a sigmoid of the SVM margin, which was off by about 8 points on average.
+  split. v1 reported a sigmoid of the SVM margin, which was off by about 8 points on average. This holds only for text
+  like the training data; on outside text v2 is more confident in its mistakes than v1.
 - Everything is versioned in `artifacts/models/<version>/` with a model card.
 
-**Limits of these numbers.** The test split comes from the same dataset as the training data,
-so it measures in-distribution performance. Essays from other sources or from newer AI models
-will score lower, and calibration only holds for text like the training data. The anonymisation
-placeholder `student_name` appears almost only in human essays; removing it from the 2,760 test
-essays that contain it changes no prediction, so the model does not depend on it, but other
-dataset artifacts may exist. An external test set is the next step.
+**These numbers are too optimistic.** The dataset contains typo-altered copies of the same essays, and
+most test essays have a near copy in the training split. With near-duplicate groups kept on one side
+of the split, the same recipe scores 99.59%. On writing from outside the dataset the model performs
+badly: v2 flags 82.7% of human essays in the Ghostbuster corpus as AI. Do not use it to judge real
+people's writing. See `research/RESULTS.md`; fixing this is the current work.
 
 ---
 
