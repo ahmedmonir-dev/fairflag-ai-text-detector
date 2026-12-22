@@ -1,0 +1,63 @@
+{
+  "dataset_sha256": "9c524745e4ed92b54f7cdf92014a07e60d520627143d4f43735bbabcb863d968",
+  "groups_sha256": "3d57f495d86b37101478a7f38abbb6d73fd98e449f3bce26eb4a7ccd3bb564c7",
+  "split_counts": {
+    "unused": 4314,
+    "test": 1407,
+    "validation": 1405
+  },
+  "files": {
+    "split.csv": {
+      "use": "rows of the dataset kept out of training",
+      "sha256": "82521520e94d28fdec9e9af0dd62e1f4f788ae0d39884f334e9ccb4841de985e"
+    },
+    "in_domain_validation.jsonl": {
+      "use": "validation",
+      "human": 138,
+      "ai": 1267,
+      "sha256": "b3a90d68acce39b1e91f6f04bc428e14dee191e7fd95b65907430eb190dc7645"
+    },
+    "in_domain_test.jsonl": {
+      "use": "test",
+      "human": 105,
+      "ai": 1302,
+      "sha256": "84f02cd231225381adff3efe8b9f0810d1102708cd1ec4602304f38414fc0cf0"
+    },
+    "ghostbuster.jsonl": {
+      "use": "test",
+      "origin": "https://github.com/vivek3141/ghostbuster-data at 86ebd72590556a81622986fab736ab9227a948af (CC BY 3.0)",
+      "dropped_by_length": 142,
+      "copies_of_training_texts_removed": 0,
+      "human": 4310,
+      "ai": 5992,
+      "sha256": "1abf754e63ed829f20e61eba05139cfee325f9ef1a5e4d99634a37ed37e963a7"
+    },
+    "non_native.jsonl": {
+      "use": "test",
+      "origin": "https://github.com/vivek3141/ghostbuster-data at 86ebd72590556a81622986fab736ab9227a948af (CC BY 3.0)",
+      "dropped_by_length": 751,
+      "copies_of_training_texts_removed": 0,
+      "human": 2340,
+      "ai": 0,
+      "sha256": "87a4c869a4c872357e8a9ceecfe8f54f3117fe825e068eec39cbb506753d505a"
+    },
+    "mage_ood.jsonl": {
+      "use": "test",
+      "origin": "https://huggingface.co/datasets/yaful/MAGE at 342663f0a2b775455c023f5d36a1341ff0ec5402 (Apache 2.0)",
+      "dropped_by_length": 48,
+      "copies_of_training_texts_removed": 0,
+      "human": 759,
+      "ai": 2355,
+      "sha256": "23e22092666d4c1c85ad9d1bc1c1ce0837204fecd264cb22651edc299e105244"
+    },
+    "attacks.jsonl": {
+      "use": "test",
+      "origin": "https://github.com/vivek3141/ghostbuster-data at 86ebd72590556a81622986fab736ab9227a948af (CC BY 3.0)",
+      "dropped_by_length": 34,
+      "copies_of_training_texts_removed": 0,
+      "human": 1868,
+      "ai": 1798,
+      "sha256": "39a32ec6507f93b1a94de25c4fdcf9ed854b37560c5250c7b3d5fd089461a901"
+    }
+  }
+}

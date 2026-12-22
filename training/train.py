@@ -6,15 +6,21 @@ separate scaler script) with one reproducible run:
 
   1. Load data/AI_Human_Cleaned.csv (written by Cleaning.py) and, optionally,
      user feedback. Feedback only ever goes into the TRAIN split.
-  2. Same 80/20 stratified split as before (random_state 42), so every
-     version is compared on the exact same test essays.
+  2. Split by near-duplicate group. data/suites/split.csv (written by
+     evaluation/build_suites.py) lists the rows kept for validation and test,
+     and no copy of them is left in TRAIN. Every version uses the same rows.
   3. Fit TF-IDF, chi-squared selection and the numeric scaler on TRAIN only.
   4. Train LinearSVC (C=10, as chosen by the earlier grid search).
-  5. Calibrate: 3-fold out-of-fold SVM scores on TRAIN -> Platt scaling.
-  6. Evaluate on TEST, next to the current production model.
+  5. Calibrate: 3-fold out-of-fold SVM scores on TRAIN -> Platt scaling. The
+     folds keep groups together, so no score comes from a memorised copy.
+  6. Evaluate on VALIDATION, next to the current production model.
   7. Save to artifacts/models/<version>/ with a model card.
   8. With --promote, point artifacts/models/CURRENT at the new version only
      if it passes the gate (not worse than production beyond a tolerance).
+
+This script never opens a test suite to score a model. For the results to
+report, run `python -m evaluation --versions <version>` afterwards. The gate
+only covers essays like the training data and says nothing about other writing.
 
 Usage (from the repo root):
   python training/train.py --version v2
@@ -47,13 +53,15 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import LinearSVC
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from evaluation.overlap import max_overlap  # noqa: E402
+from evaluation.suites import GROUPS, read_manifest, read_split, read_suite  # noqa: E402
 from model_bundle import NUMERIC_KEEP, ModelBundle, numeric_features, read_current  # noqa: E402
 from preprocess_utils import clean_text  # noqa: E402
 
@@ -72,10 +80,13 @@ VECT_PARAMS = dict(
 CHI2_TOPK = 20000
 NUMERIC_WEIGHT = 0.30
 SVM_PARAMS = dict(C=10.0, loss="squared_hinge", max_iter=10000, random_state=42, dual="auto")
-SPLIT = dict(test_size=0.20, random_state=42)
+CALIBRATION_FOLDS = dict(n_splits=3, shuffle=True, random_state=42)
+COPY = 0.5  # feedback sharing this much of its 8-word sequences with a held-out text is dropped
 
 # Promotion gate: the new model may not be worse than production by more than this.
-GATE = {"accuracy": 0.001, "roc_auc": 0.0005}
+# The validation set holds few human essays, so one extra false positive must fit the tolerance.
+GATE = {"false_positive_rate": 0.01, "accuracy": 0.001, "roc_auc": 0.0005}
+LOWER_IS_BETTER = {"false_positive_rate"}
 
 
 def log(msg: str) -> None:
@@ -182,19 +193,33 @@ def main() -> None:
     y_all = df["generated"].astype(int).to_numpy()
     log(f"{len(df):,} essays, {y_all.mean():.1%} AI")
 
-    # 2) Split (identical to TFIDF.py, so test essays are the same for every version)
-    idx_tr, idx_te = train_test_split(np.arange(len(df)), stratify=y_all, **SPLIT)
-    tr_text, te_text = list(texts[idx_tr]), list(texts[idx_te])
-    y_tr, y_te = y_all[idx_tr], y_all[idx_te]
+    # 2) Split by near-duplicate group. The held-out rows are the same for every version.
+    manifest = read_manifest()
+    if sha256_file(args.data) != manifest["dataset_sha256"]:
+        sys.exit(f"{args.data} is not the dataset in evaluation/manifest.json. Rebuild the suites.")
+    if sha256_file(GROUPS) != manifest["groups_sha256"]:
+        sys.exit(f"{GROUPS} differs from evaluation/manifest.json. Rebuild the suites.")
+    groups = np.load(GROUPS)
+    held_out = read_split(manifest)
+    idx_va = held_out.index[held_out == "validation"].to_numpy()
+    idx_tr = np.setdiff1d(np.arange(len(df)), held_out.index.to_numpy())
+    if np.isin(groups[idx_tr], groups[held_out.index]).any():
+        sys.exit("A near-duplicate group is on both sides of the split.")
+    tr_text, va_text = list(texts[idx_tr]), list(texts[idx_va])
+    y_tr, y_va, g_tr = y_all[idx_tr], y_all[idx_va], groups[idx_tr]
     tr_raw = list(tr_text)  # the dataset only has cleaned text; kept features are identical
 
     n_feedback = 0
     if args.feedback:
         fb = load_feedback(args.feedback)
-        test_set = set(te_text)
-        leak = fb["clean_text"].isin(test_set)
+        # Corrections of held-out texts, or near copies of them, may not enter training.
+        frozen = list(texts[held_out.index])
+        for name in manifest["files"]:
+            if name.endswith(".jsonl") and not name.startswith("in_domain"):
+                frozen += [clean_text(t) for t in read_suite(name, manifest)["text"]]
+        leak = max_overlap(list(fb["clean_text"]), frozen) >= COPY
         if leak.any():
-            log(f"Dropping {int(leak.sum())} feedback rows that are test essays")
+            log(f"Dropping {int(leak.sum())} feedback rows that copy a held-out text")
         fb = fb[~leak]
         known = dict(zip(tr_text, range(len(tr_text))))
         relabel = fb["clean_text"].map(known)
@@ -205,10 +230,12 @@ def main() -> None:
         tr_text += new["clean_text"].tolist()
         tr_raw += new["raw"].tolist()
         y_tr = np.concatenate([y_tr, new["generated"].to_numpy()])
+        # Each new essay is its own group (negative ids are not used by near_duplicates.py).
+        g_tr = np.concatenate([g_tr, -1 - np.arange(len(new))])
         n_feedback = len(fb)
         log(f"Feedback: {len(fb)} rows ({len(new)} new essays, {len(fb) - len(new)} relabels)")
 
-    log(f"Train {len(tr_text):,} / test {len(te_text):,}")
+    log(f"Train {len(tr_text):,} / validation {len(va_text):,}")
 
     # 3) Features, all fit on TRAIN only
     log("Fitting TF-IDF")
@@ -231,7 +258,10 @@ def main() -> None:
     # ensemble=False: the final SVM is trained on all of TRAIN, and the sigmoid
     # is fit on scores the SVM produced for essays it had not seen.
     log("Training LinearSVC + 3-fold calibration")
-    cal = CalibratedClassifierCV(LinearSVC(**SVM_PARAMS), method="sigmoid", cv=3, ensemble=False)
+    folds = list(StratifiedGroupKFold(**CALIBRATION_FOLDS).split(Xtr, y_tr, g_tr))
+    cal = CalibratedClassifierCV(
+        LinearSVC(**SVM_PARAMS), method="sigmoid", cv=folds, ensemble=False
+    )
     cal.fit(Xtr, y_tr)
     svm = cal.calibrated_classifiers_[0].estimator
     sig = cal.calibrated_classifiers_[0].calibrators[0]
@@ -247,12 +277,16 @@ def main() -> None:
         "vectorizer_params": VECT_PARAMS | {"ngram_range": list(VECT_PARAMS["ngram_range"])},
         "chi2_topk": CHI2_TOPK,
         "svm_params": SVM_PARAMS,
-        "split": SPLIT,
+        "split": {
+            "method": "near-duplicate group",
+            "file": "data/suites/split.csv",
+            "sha256": manifest["files"]["split.csv"]["sha256"],
+        },
         "data": {
             "file": Path(args.data).name,
             "sha256": sha256_file(args.data),
             "train_rows": len(tr_text),
-            "test_rows": len(te_text),
+            "validation_rows": len(va_text),
             "feedback_rows": n_feedback,
         },
         "environment": {
@@ -263,27 +297,27 @@ def main() -> None:
     }
     bundle = ModelBundle(vectorizer, selected, scaler, svm, card)
 
-    # 6) Evaluation on TEST, through the exact serving code path
+    # 6) Evaluation on VALIDATION, through the exact serving code path
     log("Evaluating")
-    Xte = bundle.featurize(te_text, te_text)
-    s_new = bundle.decision(Xte)
+    Xva = bundle.featurize(va_text, va_text)
+    s_new = bundle.decision(Xva)
     metrics = {
-        "test": evaluate(y_te, s_new, bundle.prob_ai(s_new), args.version),
-        "test_uncalibrated_confidence": {
+        "validation": evaluate(y_va, s_new, bundle.prob_ai(s_new), args.version),
+        "validation_uncalibrated_confidence": {
             k: v
-            for k, v in evaluate(y_te, s_new, 1 / (1 + np.exp(-s_new)), "sigmoid(margin)").items()
+            for k, v in evaluate(y_va, s_new, 1 / (1 + np.exp(-s_new)), "sigmoid(margin)").items()
             if k in ("brier", "ece")
         },
-        "shortcut_student_name": shortcut_diagnostics(bundle, te_text, y_te),
+        "shortcut_student_name": shortcut_diagnostics(bundle, va_text, y_va),
     }
 
     prod = None
     try:
         prod_version = read_current(MODELS_DIR)
         prod = ModelBundle.load(MODELS_DIR / prod_version)
-        s_old = prod.decision(prod.featurize(te_text, te_text))
-        metrics["production_on_same_test"] = evaluate(
-            y_te, s_old, prod.prob_ai(s_old), prod_version
+        s_old = prod.decision(prod.featurize(va_text, va_text))
+        metrics["production_on_validation"] = evaluate(
+            y_va, s_old, prod.prob_ai(s_old), prod_version
         )
     except FileNotFoundError:
         prod_version = None
@@ -291,9 +325,9 @@ def main() -> None:
     gate = {"passed": True, "checks": {}}
     if prod is not None:
         for k, tol in GATE.items():
-            new_v = metrics["test"][k]
-            old_v = metrics["production_on_same_test"][k]
-            ok = new_v >= old_v - tol
+            new_v = metrics["validation"][k]
+            old_v = metrics["production_on_validation"][k]
+            ok = new_v <= old_v + tol if k in LOWER_IS_BETTER else new_v >= old_v - tol
             gate["checks"][k] = {"new": new_v, "production": old_v, "tolerance": tol, "ok": ok}
             gate["passed"] &= ok
     metrics["gate"] = gate
