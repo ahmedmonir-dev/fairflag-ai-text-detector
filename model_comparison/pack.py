@@ -9,7 +9,8 @@ from model_comparison.data import OUT, ROOT
 
 
 def main() -> None:
-    files = [ROOT / "preprocess_utils.py", OUT / "manifest.json", *OUT.glob("*.parquet")]
+    files = [OUT / "manifest.json", *OUT.glob("*.parquet")]
+    files += [ROOT / "evaluation" / f for f in ("__init__.py", "metrics.py")]
     files += sorted((ROOT / "model_comparison").glob("*.py"))
     target = OUT / "comparison-gpu.zip"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
