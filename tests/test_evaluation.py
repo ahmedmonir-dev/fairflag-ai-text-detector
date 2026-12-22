@@ -104,11 +104,13 @@ def test_a_changed_suite_file_is_refused(tmp_path):
 def test_reports_match_the_manifest_and_the_readme():
     """The README table must be exactly what the committed reports say."""
     manifest = read_manifest()
-    reports = [json.loads((REPORTS_DIR / f"{v}.json").read_text("utf-8")) for v in ("v1", "v2")]
+    reports = [
+        json.loads((REPORTS_DIR / f"{v}.json").read_text("utf-8")) for v in ("v1", "v2", "v3")
+    ]
     for r in reports:
         for name, sha in r["suite_sha256"].items():
             assert manifest["files"][name]["sha256"] == sha
-        for name, sha in r["model_sha256"].items():
+        for name, sha in r.get("model_sha256", {}).items():
             assert (
                 sha256_file(MANIFEST.parents[1] / "artifacts/models" / r["version"] / name) == sha
             )

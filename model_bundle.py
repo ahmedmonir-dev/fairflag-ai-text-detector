@@ -9,7 +9,9 @@ One versioned model = one folder under artifacts/models/<version>/:
     model_card.json        version, parameters, calibration, metrics, data fingerprint
 
 artifacts/models/CURRENT holds the name of the version the API serves, so a
-rollback is a one-line change.
+rollback is a one-line change. artifacts/models/WORKER names the version of the
+Cloudflare Worker, which can only run the linear models in this file. Versions
+with a transformer are loaded by combined_bundle.py.
 
 Training (training/train.py), serving (inference_svm.py) and the export for the
 Cloudflare Worker (training/export_for_worker.py) all build features through
@@ -48,11 +50,13 @@ def numeric_features(raw_texts: Sequence[str]) -> np.ndarray:
     return np.vstack([compute_numeric_features(t)[_KEEP_IDX] for t in raw_texts])
 
 
-def read_current(models_dir: Path) -> str:
-    return (Path(models_dir) / "CURRENT").read_text(encoding="utf-8").strip()
+def read_current(models_dir: Path, pointer: str = "CURRENT") -> str:
+    return (Path(models_dir) / pointer).read_text(encoding="utf-8").strip()
 
 
 class ModelBundle:
+    name = "linear_svm_combo"
+
     def __init__(
         self,
         vectorizer: TfidfVectorizer,

@@ -139,6 +139,10 @@
       color: #22c55e; /* green for Human */
     }
 
+    .result-label.unsure {
+      color: #fbbf24; /* amber for Not sure */
+    }
+
     .result-meta {
       font-size: 0.85rem;
       color: #9ca3af;
@@ -263,7 +267,8 @@
           <h1>AI vs Human Text Detector</h1>
           <p class="subtitle">
             Paste any English text and the model will predict whether it’s
-            <strong>AI-generated</strong> or <strong>Human-written</strong>, with a confidence score.
+            <strong>AI-generated</strong> or <strong>Human-written</strong>, or say that it is
+            <strong>not sure</strong>. It can be wrong, so never use it as proof.
           </p>
         </div>
         <div class="badge" id="healthBadge">
@@ -387,14 +392,15 @@
     function showResult(prediction, confidence, score) {
       resultCard.style.display = "block";
 
+      const unsure = confidence === null;
       const isAI = prediction.toLowerCase().includes("ai");
       resultLabel.textContent = prediction;
-      resultLabel.classList.remove("ai", "human");
-      resultLabel.classList.add(isAI ? "ai" : "human");
+      resultLabel.classList.remove("ai", "human", "unsure");
+      resultLabel.classList.add(unsure ? "unsure" : isAI ? "ai" : "human");
 
-      const confPercent = (confidence * 100).toFixed(2);
-      resultMeta.textContent =
-        "Confidence: " + confPercent + "%  •  Margin score: " + score.toFixed(4);
+      resultMeta.textContent = unsure
+        ? "The signs are mixed, so the model does not guess. Do not treat this as evidence of AI use."
+        : "Confidence: " + (confidence * 100).toFixed(2) + "%  •  Score: " + score.toFixed(4);
 
       // Enable feedback section after a prediction
       feedbackSection.style.display = "block";
@@ -435,7 +441,7 @@
           showError(data.error || "Server returned an error.");
         } else {
           const prediction = data.prediction || "Unknown";
-          const confidence = typeof data.confidence === "number" ? data.confidence : 0;
+          const confidence = typeof data.confidence === "number" ? data.confidence : null;
           const score = typeof data.score === "number" ? data.score : 0;
           lastText = text;
           showResult(prediction, confidence, score);

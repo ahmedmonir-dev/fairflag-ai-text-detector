@@ -32,12 +32,17 @@ jobs:
       # training and serving features agree, API contract and security checks.
       - name: Run tests
         run: python -m pytest -q
+        env:
+          MODEL_VERSION: v2
 
-      # The Worker must serve exactly the model in artifacts/models/CURRENT.
+      # The Worker must serve exactly the model in artifacts/models/WORKER.
       - name: Worker model files are up to date
         run: python training/export_for_worker.py --check
 
+      # The v3 weights are not in Git (over 100 MB), so CI starts and tests the API with v2.
       - name: Flask server starts with the production command
+        env:
+          MODEL_VERSION: v2
         run: |
           gunicorn api_server:app --workers 2 --preload --bind 127.0.0.1:8000 &
           for i in $(seq 1 20); do

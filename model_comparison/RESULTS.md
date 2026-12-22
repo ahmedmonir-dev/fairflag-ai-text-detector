@@ -2,13 +2,37 @@
 
 Measured 22 Dec 2026. Numbers come from `TABLE-v4.md` (written by `python -m model_comparison.results`)
 unless the text says otherwise. All models saw the same validation texts and the same frozen test sets.
-`TABLE-v3.md` keeps the first comparison, on the older v3 dataset. `CURRENT` has not changed.
+`TABLE-v3.md` keeps the first comparison, on the older v3 dataset. The choice is saved as model **v3** and
+`CURRENT` points to it.
 
 ## Choice
 
-**Use the linear model and the small transformer together ("combined"), trained on v4.** The choice was made
-on the validation split, where it has the best AUC and catches the most AI text under the same limits. If
-only one small model can be served, use `linear_wc`.
+**Use the linear model and the small transformer together ("combined"), trained on v4.** It is the best
+model in validation that also passes the safety check: at most 5% of human texts flagged in every frozen
+test set. If only one small model can be served, use `linear_wc`.
+
+### Why not the fully trained transformers?
+
+They were trained on a free Colab GPU with all 57,578 texts and 512 tokens. They win in validation and then
+flag too many people in the frozen test sets:
+
+| | Validation AUC | Validation: AI caught | Humans flagged, average | Worst test set | AI caught, unseen | Under 5% everywhere? |
+|---|---|---|---|---|---|---|
+| ModernBERT | 0.989 | 83.1% | 2.7% | 14.2%, dialogue | 52.8% | no |
+| DistilRoBERTa + ModernBERT | 0.989 | 86.4% | 3.9% | 20.9%, TOEFL-91 | 62.2% | no |
+| Linear + ModernBERT | 0.984 | 86.3% | 2.5% | 12.1%, TOEFL-91 | 57.6% | no |
+| DistilRoBERTa, full training | 0.982 | 63.9% | 1.4% | 9.9%, TOEFL-91 | 55.7% | no |
+| Linear + DistilRoBERTa, full training | 0.982 | 73.2% | 1.4% | 5.5%, TOEFL-91 | 48.2% | no |
+| **Combined (linear + DistilRoBERTa on 17,173 texts)** | 0.977 | 74.5% | 0.7% | 2.5%, dialogue | 41.5% | **yes** |
+
+ModernBERT was the pick on validation alone, before its test scores existed. It failed the check, so the
+choice went down the validation ranking to the first model that passes. That model was already the written
+choice before the GPU runs. This use of the test sets as a pass or fail check means they are no longer
+fully untouched: a new, unused test set is needed before claiming more than these numbers.
+
+The likely reason is that validation holds the same kinds of writing as training, so it cannot show how a
+model treats new ones. More kinds of human writing in validation, above all by non-native writers, would let
+the cuts protect them. That is the best next step, and could make a fully trained transformer usable.
 
 | | v2 | Linear, v4 | DistilRoBERTa, v4 | **Combined, v4** | Combined, v3 | Public detector |
 |---|---|---|---|---|---|---|
@@ -83,9 +107,10 @@ ones. On student essays like the training data it does so for 6%.
 
 ## Limits
 
-- DistilRoBERTa was trained on a CPU: 17,173 of the 57,578 training texts, one epoch, seed 42, and only the
-  first 256 tokens of each text. `transformer_gpu.ipynb` trains it and ModernBERT on everything with 512
-  tokens. That notebook has not been run on a GPU yet.
+- The chosen DistilRoBERTa was trained on a CPU: 17,173 of the 57,578 training texts, one epoch, seed 42, and
+  only the first 256 tokens of each text. `transformer_gpu.ipynb` made the fully trained ones. Each was
+  trained once, so part of the difference may be chance.
+- TOEFL-91 has 91 texts, so 5% is 4 or 5 essays. The 5.5% of linear + full DistilRoBERTa is one essay over.
 - The public detector was also given 256 tokens.
 - Validation holds 74 to 168 human texts for each kind of writing except essays (1,495), so a 1% cut rests
   on one or two texts. Test results, not validation, show the real false flag rate.
@@ -112,7 +137,8 @@ python -m model_comparison.transformer reference fakespot-ai/roberta-base-ai-tex
     --name fakespot_public --max-len 256              # about 50 minutes on 4 cores
 python -m model_comparison.combine linear_wc distilroberta_17k
 python -m model_comparison.latency                    # with nothing else running
-python -m model_comparison.results && python -m model_comparison.track
+python -m model_comparison.results --baseline served_v2 && python -m model_comparison.track
+python -m model_comparison.package combined --version v3
 ```
 
 Put `COMPARISON_DATA=v3` in front of the commands for the older dataset. `python -m model_comparison.rescore`

@@ -13,7 +13,7 @@ def test_health(client):
     assert r.status_code == 200
     body = r.get_json()
     assert body["status"] == "ok"
-    assert body["model"] == "linear_svm_combo"
+    assert body["model"] in ("linear_svm_combo", "linear_plus_transformer")
     assert body["model_version"] == api_server.MODEL["model_version"]
 
 
@@ -46,7 +46,15 @@ def test_internal_errors_do_not_leak_details(client, monkeypatch):
 # ---------- /predict ----------
 
 
-def test_predict_ok(client):
+def test_predict_not_sure_is_null_in_json(client, monkeypatch):
+    monkeypatch.setattr(api_server, "predict_text", lambda _: (None, "Not sure", 0.5, None))
+    body = client.post("/predict", json={"text": AI_TEXT}).get_json()
+    assert body["prediction"] == "Not sure"
+    assert body["label_raw"] is None and body["confidence"] is None
+
+
+def test_predict_ok(client, monkeypatch):
+    monkeypatch.setattr(api_server, "predict_text", lambda _: (1, "AI-generated", 2.0, 0.9))
     r = client.post("/predict", json={"text": AI_TEXT})
     assert r.status_code == 200
     body = r.get_json()
@@ -57,7 +65,7 @@ def test_predict_ok(client):
 
 
 def test_predict_human(client):
-    assert client.post("/predict", json={"text": HUMAN_TEXT}).get_json()["label_raw"] == 0
+    assert client.post("/predict", json={"text": HUMAN_TEXT}).get_json()["label_raw"] in (0, None)
 
 
 def test_predict_validation(client):

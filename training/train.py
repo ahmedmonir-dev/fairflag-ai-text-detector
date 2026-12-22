@@ -1,5 +1,5 @@
 """
-Train, calibrate, evaluate and save a new model version.
+Train, calibrate, evaluate and save a new version of the linear model.
 
 Replaces the old three-step chain (TFIDF.py -> train_linear_svm.py -> a
 separate scaler script) with one reproducible run:
@@ -13,9 +13,9 @@ separate scaler script) with one reproducible run:
   4. Train LinearSVC (C=10, as chosen by the earlier grid search).
   5. Calibrate: 3-fold out-of-fold SVM scores on TRAIN -> Platt scaling. The
      folds keep groups together, so no score comes from a memorised copy.
-  6. Evaluate on VALIDATION, next to the current production model.
+  6. Evaluate on VALIDATION, next to the linear model in production.
   7. Save to artifacts/models/<version>/ with a model card.
-  8. With --promote, point artifacts/models/CURRENT at the new version only
+  8. With --promote, point artifacts/models/WORKER at the new version only
      if it passes the gate (not worse than production beyond a tolerance).
 
 This script never opens a test suite to score a model. For the results to
@@ -24,7 +24,7 @@ only covers essays like the training data and says nothing about other writing.
 
 Usage (from the repo root):
   python training/train.py --version v2
-  python training/train.py --version v3 --feedback feedback_store.csv --promote
+  python training/train.py --version v4 --feedback feedback_store.csv --promote
 """
 
 import argparse
@@ -178,7 +178,7 @@ def main() -> None:
     ap.add_argument("--version", required=True, help="new version name, e.g. v2")
     ap.add_argument("--data", default=str(ROOT / "data" / "AI_Human_Cleaned.csv"))
     ap.add_argument("--feedback", help="feedback CSV to add to the training split")
-    ap.add_argument("--promote", action="store_true", help="update CURRENT if the gate passes")
+    ap.add_argument("--promote", action="store_true", help="update WORKER if the gate passes")
     args = ap.parse_args()
 
     out_dir = MODELS_DIR / args.version
@@ -313,7 +313,7 @@ def main() -> None:
 
     prod = None
     try:
-        prod_version = read_current(MODELS_DIR)
+        prod_version = read_current(MODELS_DIR, "WORKER")
         prod = ModelBundle.load(MODELS_DIR / prod_version)
         s_old = prod.decision(prod.featurize(va_text, va_text))
         metrics["production_on_validation"] = evaluate(
@@ -348,7 +348,7 @@ def main() -> None:
     # 8) Promote
     if args.promote:
         if gate["passed"]:
-            (MODELS_DIR / "CURRENT").write_text(args.version + "\n", encoding="utf-8")
+            (MODELS_DIR / "WORKER").write_text(args.version + "\n", encoding="utf-8")
             log(f"Promoted {args.version} (was {prod_version})")
         else:
             log(f"NOT promoted: gate failed, production stays {prod_version}")

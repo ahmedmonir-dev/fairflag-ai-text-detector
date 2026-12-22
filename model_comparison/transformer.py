@@ -2,6 +2,7 @@
 
     python -m model_comparison.transformer train distilroberta-base
     python -m model_comparison.transformer reference desklib/ai-text-detector-v1.01
+    python -m model_comparison.transformer saved answerdotai/ModernBERT-base --name modernbert
 
 Runs on a free Kaggle or Colab GPU (see transformer_gpu.ipynb) or, slowly, on a
 CPU. Writes the same score files as linear.py, so results.py treats all models
@@ -141,20 +142,22 @@ def fit(model: object, tok: object, d: pd.DataFrame, args: argparse.Namespace) -
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("train", "reference"))
+    ap.add_argument("mode", choices=("train", "reference", "saved"))
     ap.add_argument("model")
-    ap.add_argument("--name", help="name of the score file")
+    ap.add_argument("--name", help="name of the score file; for saved, the folder in models/")
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--epochs", type=int, default=1)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--lr", type=float, default=2e-5)
     ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--score-batch", type=int, default=64 if DEVICE == "cuda" else 16)
     ap.add_argument("--dropout", type=float, help="0 doubles the speed on a CPU")
     ap.add_argument("--train-rows", type=int, help="train on a random subset (CPU runs)")
     args = ap.parse_args()
     random.seed(args.seed)
     torch.manual_seed(args.seed)
-    tok = AutoTokenizer.from_pretrained(args.model)
+    source = OUT / "models" / args.name if args.mode == "saved" else args.model
+    tok = AutoTokenizer.from_pretrained(source)
     t0 = time.time()
     train_s = rows = None
     if args.mode == "train":
@@ -168,6 +171,9 @@ def main() -> None:
         rows = len(train)
         fit(model, tok, train, args)
         train_s = round(time.time() - t0, 1)
+    elif args.mode == "saved":  # trained elsewhere on the whole training split
+        model = TwoLabel(source).to(DEVICE)
+        rows = len(load("train"))
     elif args.model.startswith("desklib/"):
         model = Desklib(args.model).to(DEVICE)
     else:
@@ -182,11 +188,10 @@ def main() -> None:
         texts["test_raw"] = [" ".join(t.split()) for t in test["raw"][ordinary]]
     scores = {}
     for split, t in texts.items():
-        scores[split] = score(model, tok, t, args.max_len)
+        scores[split] = score(model, tok, t, args.max_len, args.score_batch)
         print(f"scored {split}: {len(t)} texts, {time.time() - t0:.0f}s", flush=True)
-        if args.mode == "reference":  # slow on a CPU, so keep each part as it is done
-            OUT.mkdir(parents=True, exist_ok=True)
-            np.save(OUT / f"partial-{split}.npy", scores[split])
+        if args.mode != "train":  # slow on a CPU, so keep each part as it is done
+            np.save(OUT / f"partial-{args.name or args.mode}-{split}.npy", scores[split])
     if "test_raw" in scores:
         full = np.zeros(len(ordinary))
         full[ordinary.to_numpy()] = scores["test_raw"]

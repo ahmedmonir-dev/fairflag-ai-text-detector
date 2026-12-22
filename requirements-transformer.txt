@@ -1,0 +1,5 @@
+# Needed to serve a transformer version (v3). v1 and v2 run without these.
+# A CPU is enough: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-transformer.txt
+-r requirements.txt
+torch==2.16.0
+transformers==5.27.1

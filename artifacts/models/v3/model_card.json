@@ -1,0 +1,81 @@
+{
+  "version": "v3",
+  "type": "combined",
+  "parts": {
+    "linear": "linear_wc",
+    "transformer": "distilbert/distilroberta-base"
+  },
+  "created_utc": "2026-12-22T23:54:25+00:00",
+  "max_tokens": 256,
+  "weights_sha256": "9cde999616e5fa41558ba45905baede925a298205bf9e01fc46de676c3b5587d",
+  "linear_sha256": "bf6f661bac8740d22eb3ec022d85d1c69a69677f0fd71eb4a72db334cb051541",
+  "spread": {
+    "linear": 1.4431044243609938,
+    "transformer": 4.653704201405051
+  },
+  "cuts": {
+    "human": -1.277366672070563,
+    "ai": 0.970862820434484,
+    "rule": "validation split: at most 1% of human texts called AI and at most 5% of AI texts called human, each in the worst kind of writing"
+  },
+  "calibration": {
+    "method": "platt, validation split, domains weighted equally",
+    "a": -2.897125993724667,
+    "b": -0.8552445171044896
+  },
+  "data": {
+    "dataset": "v4",
+    "train_rows": "57578 + 17173",
+    "validation_rows": 6278
+  },
+  "environment": {
+    "python": "3.13.18",
+    "torch": "2.16.0+cpu",
+    "transformers": "5.27.1"
+  },
+  "metrics": {
+    "validation": {
+      "auc": 0.9773729586789117,
+      "worst_domain_auc": 0.9477652545666537,
+      "ai_caught": 0.7452628858829727,
+      "not_sure_human": 0.38331968139042905,
+      "not_sure_ai": 0.23983452930033555
+    },
+    "frozen_tests": {
+      "outside_human_flagged": 0.007376949325745762,
+      "worst_domain_flagged": 0.024691358024691357,
+      "worst_domain": "dialogue (DialogSum, MAGE)",
+      "non_native_flagged": 0.006145547161172162,
+      "outside_ai_caught": 0.4148406664210561,
+      "outside_ai_called_human": 0.037402290979928546,
+      "outside_not_sure_human": 0.5016696421589565,
+      "outside_not_sure_ai": 0.5477570425990155,
+      "outside_auc": 0.8849748629691433,
+      "inside_human_flagged": 0.0,
+      "inside_ai_caught": 0.966973886328725,
+      "inside_not_sure": 0.05937019969278034
+    }
+  },
+  "reference_predictions": [
+    {
+      "label": 1,
+      "score": 3.5547315115859233,
+      "prob_ai": 0.999985678718374
+    },
+    {
+      "label": 0,
+      "score": -1.315785836371772,
+      "prob_ai": 0.04941832256885324
+    },
+    {
+      "label": 1,
+      "score": 1.2137043039179753,
+      "prob_ai": 0.9875252911454443
+    },
+    {
+      "label": 1,
+      "score": 2.820176505962558,
+      "prob_ai": 0.9998797300137106
+    }
+  ]
+}

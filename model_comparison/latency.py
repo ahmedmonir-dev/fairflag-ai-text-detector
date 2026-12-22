@@ -31,7 +31,7 @@ def scorer(name: str, meta: dict) -> Callable[[list[str]], np.ndarray]:
 
     torch.set_num_threads(os.cpu_count() or 1)
     base = meta["base_model"]
-    if meta["settings"]["mode"] == "train":
+    if meta["settings"]["mode"] in ("train", "saved"):
         base = OUT / "models" / name
         model = t.TwoLabel(base)
     elif base.startswith("desklib/"):

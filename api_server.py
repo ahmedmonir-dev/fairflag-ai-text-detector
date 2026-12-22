@@ -12,10 +12,10 @@ GET  /
 
 POST /predict
     JSON: { "text": "<string>" }
-    -> { "prediction": "AI-generated"|"Human-written",
-         "label_raw": 0|1,
+    -> { "prediction": "AI-generated"|"Human-written"|"Not sure",
+         "label_raw": 0|1|null,          (null = not sure)
          "score": float,
-         "confidence": float,
+         "confidence": float|null,       (null = not sure)
          "calibrated": bool,
          "model_version": str }
 
@@ -277,16 +277,16 @@ def predict() -> tuple[Response, int]:
         "prediction",
         extra={
             "request_id": g.request_id,
-            "prediction": int(pred_raw),
+            "prediction": pred_raw,
             "model_version": MODEL["model_version"],
         },
     )
     return jsonify(
         {
-            "prediction": label_human,  # "AI-generated" or "Human-written"
-            "label_raw": int(pred_raw),  # 1 = AI, 0 = Human
-            "score": float(score),  # SVM margin
-            "confidence": float(confidence),  # probability of the predicted class
+            "prediction": label_human,  # "AI-generated", "Human-written" or "Not sure"
+            "label_raw": pred_raw,  # 1 = AI, 0 = human, None = not sure
+            "score": float(score),  # raw model score
+            "confidence": confidence,  # probability of the predicted class, None = not sure
             "calibrated": MODEL["calibrated"],
             "model_version": MODEL["model_version"],
         }

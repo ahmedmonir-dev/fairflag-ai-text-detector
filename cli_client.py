@@ -157,7 +157,7 @@ def main() -> None:
         if isinstance(label_raw, int):
             ask_feedback_loop(cleaned, label_raw)
         else:
-            print("[WARN] label_raw missing; skipping feedback option.\n")
+            print("The model is not sure about this text, so there is no answer to correct.\n")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """
-Export the production model (artifacts/models/CURRENT) for the Cloudflare Worker.
+Export the linear model named in artifacts/models/WORKER for the Cloudflare Worker.
 
 Writes:
   worker/model/model.json          vocabulary, IDF, SVM weights, scaler, calibration
@@ -90,7 +90,7 @@ def main() -> None:
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
 
-    bundle = ModelBundle.load(MODELS_DIR / read_current(MODELS_DIR))
+    bundle = ModelBundle.load(MODELS_DIR / read_current(MODELS_DIR, "WORKER"))
     outputs = {MODEL_JSON: dump(build_model_json(bundle)), PARITY_JSON: dump(build_parity(bundle))}
 
     if args.check:
