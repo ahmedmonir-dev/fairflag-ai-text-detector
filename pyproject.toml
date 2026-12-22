@@ -1,0 +1,15 @@
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, modern syntax, likely bugs, type hints
+select = ["E", "F", "I", "UP", "B", "ANN001", "ANN201"]
+# B905: zip() without strict=. The lengths are fixed by construction here.
+ignore = ["B905"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest functions gain nothing from annotations.
+"tests/*" = ["ANN"]
+# One-off experiment scripts, kept as they were run for research/RESULTS.md.
+"research/*" = ["ANN", "E402", "E501", "E731"]

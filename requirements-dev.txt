@@ -1,4 +1,7 @@
-# Tests and the command-line client
+# Tests, linting, the command-line client and the plots in Cleaning.py
 -r requirements.txt
 pytest==8.4.2
 requests==2.32.5
+matplotlib==3.11.2
+ruff==0.17.8
+pre-commit==4.7.0

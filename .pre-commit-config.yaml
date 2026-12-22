@@ -1,0 +1,20 @@
+# Setup, once per clone:  pip install -r requirements-dev.txt && pre-commit install
+# Run on everything:      pre-commit run --all-files
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8  # keep equal to ruff in requirements-dev.txt
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key
+      # Stops datasets from being committed. The exported model is about 1 MB.
+      - id: check-added-large-files
+        args: [--maxkb=3000]
