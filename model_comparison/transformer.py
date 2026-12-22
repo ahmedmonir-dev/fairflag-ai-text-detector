@@ -18,7 +18,7 @@ import torch
 from transformers import AutoConfig, AutoModel, AutoModelForSequenceClassification, AutoTokenizer
 
 from model_comparison.data import OUT, SEED, load
-from model_comparison.results import save_scores
+from model_comparison.results import ATTACKS, save_scores
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 # float16 on a GPU; bfloat16 on CPUs, where it is fast with AMX or AVX512.
@@ -177,8 +177,14 @@ def main() -> None:
         # Its best case: ordinary text, as it was trained on. Validation only exists as
         # normalised text, so the cuts can only be used on the normalised form.
         # One line per text, or line breaks could give the source away.
-        texts["test_raw"] = [" ".join(t.split()) for t in load("test")["raw"]]
+        test = load("test")
+        ordinary = test["suite"] != ATTACKS  # attacks don't enter the averages
+        texts["test_raw"] = [" ".join(t.split()) for t in test["raw"][ordinary]]
     scores = {s: score(model, tok, t, args.max_len) for s, t in texts.items()}
+    if "test_raw" in scores:
+        full = np.zeros(len(ordinary))
+        full[ordinary.to_numpy()] = scores["test_raw"]
+        scores["test_raw"] = full
     name = args.name or args.model.split("/")[-1]
     params = sum(p.numel() for p in model.parameters())
     if args.mode == "train":
