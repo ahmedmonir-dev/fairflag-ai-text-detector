@@ -76,7 +76,7 @@ Everything between is "not sure".
 On unseen writing the combined model says "not sure" for about half the texts: 50% of human ones, 55% of AI
 ones. On student essays like the training data it does so for 6%.
 
-## Against the targets in CLAUDE.md
+## Against the project targets
 
 | Target | Combined, v4 | Met? |
 |---|---|---|

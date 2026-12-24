@@ -4,7 +4,7 @@ Tells AI-written from human-written English text, and says "not sure" when the s
 A linear model and a small fine-tuned transformer vote together behind a Flask API. An older,
 linear-only version runs on a Cloudflare Worker.
 
-[![CI](https://github.com/3-bhd/AI-vs-Human-Text-Detector/actions/workflows/ci.yml/badge.svg)](https://github.com/3-bhd/AI-vs-Human-Text-Detector/actions/workflows/ci.yml)
+[![CI](https://github.com/MonirCSauc/fairflag-ai-text-detector/actions/workflows/ci.yml/badge.svg)](https://github.com/MonirCSauc/fairflag-ai-text-detector/actions/workflows/ci.yml)
 
 ---
 

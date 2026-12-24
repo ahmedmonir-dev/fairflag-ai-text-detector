@@ -26,7 +26,7 @@ from evaluation.suites import sha256_file
 from model_comparison.data import OUT, ROOT, load
 from model_comparison.results import SCORES, decide, score_model
 
-MAX_TEST_FPR = 0.05  # the target in CLAUDE.md, for every kind of human writing
+MAX_TEST_FPR = 0.05  # the project target, for every kind of human writing
 FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", WEIGHTS)
 
 
