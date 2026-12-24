@@ -19,3 +19,4 @@ artifacts/numeric_feature_names_selected.csv
 _transfer/
 # Transformer weights are over GitHub's 100 MB limit (SHA-256 is in the model card)
 artifacts/models/**/*.safetensors
+azure.zip

@@ -1,4 +1,6 @@
-# Hosting the public demo
+# Hosting the public demo on Render
+
+An always-on alternative, paid from a student credit: `docs/azure.md`.
 
 Decision, 24 December 2026: a Docker container on **Render's free plan**, serving `v3-int8`, the
 compressed copy of v3. Limits below were read on each host's own pages on that date. Check them again

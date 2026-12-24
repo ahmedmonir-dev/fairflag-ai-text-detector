@@ -101,3 +101,9 @@ def test_served_model_never_reverses_clear_examples():
 
 def test_prediction_is_deterministic():
     assert inference_svm.predict_text(AI_TEXT) == inference_svm.predict_text(AI_TEXT)
+
+
+def test_the_azure_zip_and_the_dockerfile_serve_the_same_version():
+    from hosting.package_azure import VERSION
+
+    assert f"ARG MODEL_VERSION={VERSION}\n" in (MODELS.parents[1] / "Dockerfile").read_text("utf-8")
