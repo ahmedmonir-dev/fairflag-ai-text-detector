@@ -107,6 +107,15 @@ def test_feedback_validation(client):
     assert client.post("/feedback", json={"true_label": 1}).status_code == 400
 
 
+def test_feedback_can_be_switched_off(client, monkeypatch):
+    assert client.get("/health").get_json()["feedback_enabled"] is True
+    monkeypatch.setattr(api_server, "FEEDBACK_ENABLED", False)
+    assert client.get("/health").get_json()["feedback_enabled"] is False
+    r = client.post("/feedback", json={"text": HUMAN_TEXT, "true_label": "Human"})
+    assert r.status_code == 503
+    assert not api_server.FEEDBACK_PATH.exists()
+
+
 def test_concurrent_feedback_writes_do_not_corrupt_the_file(client):
     def send(i):
         api_server._append_feedback(f"text number {i}, with a comma", i % 2)

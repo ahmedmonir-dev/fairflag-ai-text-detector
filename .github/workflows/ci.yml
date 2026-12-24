@@ -51,6 +51,25 @@ jobs:
           done
           echo "Server did not become healthy" && exit 1
 
+  container:
+    name: Public server container
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t detector .
+      # The free host gives 512 MB. Swap is off, so going over it fails here too.
+      - name: Starts and answers within the free host's memory
+        run: |
+          docker run -d --name detector -p 8000:8000 --memory 512m --memory-swap 512m detector
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/health && break
+            sleep 1
+          done
+          python3 -c "import json; print(json.dumps({'text': 'A short sentence about the weather. ' * 500}))" > body.json
+          curl -sf -H "Content-Type: application/json" -d @body.json http://127.0.0.1:8000/predict
+          test "$(docker inspect -f '{{.State.OOMKilled}}' detector)" = false
+
   worker:
     name: Worker tests
     runs-on: ubuntu-latest

@@ -33,6 +33,8 @@ ADMIN_KEY       secret for /download-feedback. Never hardcode it.
 FEEDBACK_PATH   where feedback is stored (default: ./feedback_store.csv).
                 On Render/Railway the default location is wiped on every
                 redeploy, so point it at a persistent disk.
+FEEDBACK_ENABLED  set to "false" to switch /feedback off and hide its form, for a host
+                without a persistent disk (default: true).
 MODEL_VERSION   serve this version instead of artifacts/models/CURRENT (rollback).
 LOG_LEVEL       INFO by default.
 PORT            port for `python api_server.py` (default 8000).
@@ -107,6 +109,8 @@ app = Flask(__name__, static_folder="static")
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 FEEDBACK_PATH = Path(os.environ.get("FEEDBACK_PATH", PROJECT_ROOT / "feedback_store.csv"))
+
+FEEDBACK_ENABLED = os.environ.get("FEEDBACK_ENABLED", "true").lower() != "false"
 
 MIN_TEXT_CHARS = 250
 MAX_TEXT_CHARS = 20_000  # about 3,000 words
@@ -258,7 +262,14 @@ def index() -> Response:
 @app.route("/health", methods=["GET"])
 def health() -> Response:
     """Lightweight health check endpoint."""
-    return jsonify({"status": "ok", **MODEL, "message": "Backend is running."})
+    return jsonify(
+        {
+            "status": "ok",
+            **MODEL,
+            "feedback_enabled": FEEDBACK_ENABLED,
+            "message": "Backend is running.",
+        }
+    )
 
 
 @app.route("/predict", methods=["POST"])
@@ -296,6 +307,8 @@ def predict() -> tuple[Response, int]:
 @app.route("/feedback", methods=["POST"])
 def feedback() -> tuple[Response, int]:
     """Store a user's correction for future retraining."""
+    if not FEEDBACK_ENABLED:
+        return _error("Feedback is switched off on this server.", 503)
     data, err = _json_body()
     if err:
         return err

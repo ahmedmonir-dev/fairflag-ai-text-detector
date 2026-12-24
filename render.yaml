@@ -1,0 +1,9 @@
+# Render Blueprint for the free public demo. Steps, limits and rollback: docs/hosting.md
+services:
+  - type: web
+    name: fairflag
+    runtime: docker
+    plan: free # must stay: without it Render picks a paid plan
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: "off" # deploy by hand, so a push never changes the public demo

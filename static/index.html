@@ -314,7 +314,7 @@
 
         
       </div>
-      <div class="admin-section">
+      <div class="admin-section" id="adminSection">
           <button id="adminToggleBtn" type="button" class="btn-secondary">
             Admin tools
           </button>
@@ -359,12 +359,15 @@
     const adminStatus = document.getElementById("adminStatus");
 
     let lastText = "";     // last text sent to /predict
+    let feedbackEnabled = true;  // /health says false on a server that stores nothing
 
     async function checkHealth() {
       try {
         const res = await fetch(API_BASE + "/health");
         if (!res.ok) throw new Error("Server not OK");
         const data = await res.json();
+        feedbackEnabled = data.feedback_enabled !== false;
+        document.getElementById("adminSection").style.display = feedbackEnabled ? "" : "none";
         healthDot.style.background = "#22c55e";
         healthText.textContent = "Online: model " + (data.model_version || data.model || "");
       } catch (e) {
@@ -403,7 +406,7 @@
         : "Confidence: " + (confidence * 100).toFixed(2) + "%  •  Score: " + score.toFixed(4);
 
       // Enable feedback section after a prediction
-      feedbackSection.style.display = "block";
+      feedbackSection.style.display = feedbackEnabled ? "block" : "none";
       feedbackLabel.value = "";
       feedbackStatus.textContent = "";
     }

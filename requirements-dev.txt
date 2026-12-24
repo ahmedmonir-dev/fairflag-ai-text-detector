@@ -2,6 +2,8 @@
 -r requirements.txt
 pytest==8.4.2
 requests==2.32.5
+onnxruntime==1.32.0  # with tokenizers: tests the compressed model
+tokenizers==0.23.3
 pyarrow==22.0.0  # reads parquet files in data_pipeline
 matplotlib==3.11.2
 ruff==0.17.8

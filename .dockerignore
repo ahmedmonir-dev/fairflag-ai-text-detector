@@ -1,0 +1,13 @@
+# Everything stays out except what the Dockerfile copies.
+*
+!requirements-serve.txt
+!api_server.py
+!inference_svm.py
+!model_bundle.py
+!combined_bundle.py
+!preprocess_utils.py
+!data_pipeline/__init__.py
+!data_pipeline/text.py
+!static
+!artifacts/models
+artifacts/models/**/*.safetensors

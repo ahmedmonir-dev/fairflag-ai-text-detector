@@ -5,7 +5,7 @@ import pytest
 from conftest import AI_TEXT, HUMAN_TEXT
 
 import inference_svm
-from combined_bundle import WEIGHTS, CombinedBundle
+from combined_bundle import CombinedBundle, weights_name
 from model_bundle import ModelBundle, read_current
 
 MODELS = Path(inference_svm.MODELS_DIR)
@@ -17,8 +17,11 @@ COMBINED = [v for v in VERSIONS if v not in LINEAR]
 
 
 def load_or_skip(version):
-    if version in COMBINED and not (MODELS / version / WEIGHTS).exists():
-        pytest.skip(f"the weights of {version} are not in Git")
+    if version in COMBINED:
+        if not (MODELS / version / weights_name(CARDS[version])).exists():
+            pytest.skip(f"the weights of {version} are not in Git")
+        if weights_name(CARDS[version]).endswith(".onnx"):
+            pytest.importorskip("onnxruntime")
     return inference_svm.load_version(version)
 
 

@@ -127,7 +127,8 @@ essays. See `research/RESULTS.md` for how this was found.
 │   ├── WORKER                   # version exported to the Worker (v2)
 │   ├── v1/                      # original model
 │   ├── v2/                      # linear model + model_card.json (metrics, data hash)
-│   └── v3/                      # linear model + transformer (weights not in Git, see below)
+│   ├── v3/                      # linear model + transformer (weights not in Git, see below)
+│   └── v3-int8/                 # v3 with compressed weights, for the public server
 ├── model_comparison/            # candidates, scores, cuts, RESULTS.md, packaging of v3
 ├── evaluation/                  # frozen test suites, metrics, reports (python -m evaluation)
 ├── Cleaning.py                  # data cleaning + EDA -> data/AI_Human_Cleaned.csv
@@ -136,6 +137,8 @@ essays. See `research/RESULTS.md` for how this was found.
 ├── preprocess_utils.py          # text cleaning + stylistic features
 ├── inference_svm.py             # Python inference
 ├── api_server.py                # Flask API
+├── Dockerfile, render.yaml      # public server, see docs/hosting.md
+├── hosting/load_test.py         # times a running server
 ├── cli_client.py                # command-line client
 ├── static/index.html            # web page (served by both the Worker and Flask)
 ├── tests/                       # pytest suite
@@ -188,6 +191,19 @@ previous version, run `python training/export_for_worker.py`, push, and run the 
 
 **Rollback of the Flask API:** start it with `MODEL_VERSION=v2`, or write `v2` into
 `artifacts/models/CURRENT`.
+
+---
+
+## Hosting the public demo (free plan)
+
+The `Dockerfile` serves `v3-int8`: v3 with its transformer compressed from 328 MB to 91 MB, on ONNX
+Runtime instead of PyTorch. It fits in 512 MB of memory. `render.yaml` describes the server for Render's
+free plan. It is not online yet. Steps, limits, measurements and rollback: `docs/hosting.md`.
+
+```bash
+docker build -t detector .
+docker run --rm -p 8000:8000 --memory 512m detector      # http://localhost:8000
+```
 
 ---
 
@@ -252,7 +268,7 @@ they are not in this repository. The API checks their SHA-256 against the model 
 set `MODEL_VERSION=v2`; the tests of v3 are then skipped.
 
 Flask configuration: `ADMIN_KEY`, `FEEDBACK_PATH` (default `./feedback_store.csv`),
-`MODEL_VERSION` (serve a version other than `CURRENT`), `LOG_LEVEL`, `PORT`.
+`FEEDBACK_ENABLED` (`false` stores nothing), `MODEL_VERSION` (serve a version other than `CURRENT`), `LOG_LEVEL`, `PORT`.
 
 Command-line client: `python cli_client.py`, or
 `API_BASE=https://<your-worker>.workers.dev python cli_client.py`.

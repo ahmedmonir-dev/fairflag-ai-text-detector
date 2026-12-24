@@ -1,6 +1,8 @@
 # Only for the comparison; the served model does not need these.
 -r ../requirements.txt
 mlflow
+onnx
+onnxruntime==1.32.0
 pyarrow
 torch
 transformers
