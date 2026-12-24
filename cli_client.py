@@ -151,6 +151,9 @@ def main() -> None:
             print(f"Decision score: {score:.4f}")
         if confidence is not None:
             print(f"Confidence:     {confidence * 100:.2f}%")
+        elif isinstance(prob_ai := result.get("prob_ai"), (int, float)):
+            side, p = ("AI", prob_ai) if prob_ai >= 0.5 else ("human", 1 - prob_ai)
+            print(f"Leans:          {side} ({p:.0%}). Not a verdict.")
         print("================================\n")
 
         # Ask user for feedback (optional, for online learning)

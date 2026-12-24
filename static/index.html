@@ -392,17 +392,20 @@
       errorBox.textContent = "";
     }
 
-    function showResult(prediction, confidence, score) {
+    function showResult(prediction, confidence, score, probAi) {
       resultCard.style.display = "block";
 
       const unsure = confidence === null;
       const isAI = prediction.toLowerCase().includes("ai");
-      resultLabel.textContent = prediction;
+      const lean = Math.round(Math.max(probAi, 1 - probAi) * 100);  // NaN from an older server
+      resultLabel.textContent = unsure && lean > 50
+        ? prediction + ", leans " + (probAi > 0.5 ? "AI" : "human") + " (" + lean + "%)"
+        : prediction;
       resultLabel.classList.remove("ai", "human", "unsure");
       resultLabel.classList.add(unsure ? "unsure" : isAI ? "ai" : "human");
 
       resultMeta.textContent = unsure
-        ? "The signs are mixed, so the model does not guess. Do not treat this as evidence of AI use."
+        ? "This is not a verdict. The model says AI or human only when it passes a strict limit, and this text did not. Do not treat the lean as evidence of AI use."
         : "Confidence: " + (confidence * 100).toFixed(2) + "%  •  Score: " + score.toFixed(4);
 
       // Enable feedback section after a prediction
@@ -447,7 +450,7 @@
           const confidence = typeof data.confidence === "number" ? data.confidence : null;
           const score = typeof data.score === "number" ? data.score : 0;
           lastText = text;
-          showResult(prediction, confidence, score);
+          showResult(prediction, confidence, score, typeof data.prob_ai === "number" ? data.prob_ai : NaN);
         }
       } catch (err) {
         showError("Failed to contact the server. Is api_server.py running?");

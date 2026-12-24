@@ -16,6 +16,7 @@ POST /predict
          "label_raw": 0|1|null,          (null = not sure)
          "score": float,
          "confidence": float|null,       (null = not sure)
+         "prob_ai": float,               (probability of AI, also when not sure)
          "calibrated": bool,
          "model_version": str }
 
@@ -283,7 +284,7 @@ def predict() -> tuple[Response, int]:
     if len(text) < MIN_TEXT_CHARS:
         return _error(f"Input too short: please provide at least {MIN_TEXT_CHARS} characters.", 400)
 
-    pred_raw, label_human, score, confidence = predict_text(text)
+    pred_raw, label_human, score, confidence, prob_ai = predict_text(text)
     logger.info(
         "prediction",
         extra={
@@ -298,6 +299,7 @@ def predict() -> tuple[Response, int]:
             "label_raw": pred_raw,  # 1 = AI, 0 = human, None = not sure
             "score": float(score),  # raw model score
             "confidence": confidence,  # probability of the predicted class, None = not sure
+            "prob_ai": prob_ai,  # which way a "not sure" leans. Not a verdict.
             "calibrated": MODEL["calibrated"],
             "model_version": MODEL["model_version"],
         }

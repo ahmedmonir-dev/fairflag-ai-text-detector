@@ -54,22 +54,27 @@ def model_info() -> dict:
     return {"model": b.name, "model_version": b.version, "calibrated": b.calibrated}
 
 
-def predict_text(text: str) -> tuple[int | None, str, float, float | None]:
+def predict_text(text: str) -> tuple[int | None, str, float, float | None, float]:
     """
     Returns:
       pred        -> 0/1 (1 = AI-generated), or None when the model is not sure
       label       -> human-readable label
       score       -> raw model score (higher = more likely AI)
       confidence  -> probability of the predicted class (calibrated from v2 on), None when not sure
+      prob_ai     -> probability of AI, always given: under "not sure" it shows the lean
     """
     label, score, prob_ai = load_bundle().predict(text)
     confidence = {1: prob_ai, 0: 1.0 - prob_ai, None: None}[label]
-    return label, LABELS[label], score, confidence
+    return label, LABELS[label], score, confidence, prob_ai
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     sample = " ".join(sys.argv[1:]) or input("Enter your text:\n\n")
-    pred, label, score, confidence = predict_text(sample)
-    sure = "" if confidence is None else f", confidence {confidence * 100:.2f}%"
+    pred, label, score, confidence, prob_ai = predict_text(sample)
+    sure = (
+        f", {prob_ai:.0%} AI, not a verdict"
+        if confidence is None
+        else f", confidence {confidence * 100:.2f}%"
+    )
     print(f"{label}  (score {score:.4f}{sure})")

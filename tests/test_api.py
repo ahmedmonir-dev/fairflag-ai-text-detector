@@ -47,14 +47,15 @@ def test_internal_errors_do_not_leak_details(client, monkeypatch):
 
 
 def test_predict_not_sure_is_null_in_json(client, monkeypatch):
-    monkeypatch.setattr(api_server, "predict_text", lambda _: (None, "Not sure", 0.5, None))
+    monkeypatch.setattr(api_server, "predict_text", lambda _: (None, "Not sure", 0.5, None, 0.7))
     body = client.post("/predict", json={"text": AI_TEXT}).get_json()
     assert body["prediction"] == "Not sure"
     assert body["label_raw"] is None and body["confidence"] is None
+    assert body["prob_ai"] == 0.7  # the lean
 
 
 def test_predict_ok(client, monkeypatch):
-    monkeypatch.setattr(api_server, "predict_text", lambda _: (1, "AI-generated", 2.0, 0.9))
+    monkeypatch.setattr(api_server, "predict_text", lambda _: (1, "AI-generated", 2.0, 0.9, 0.9))
     r = client.post("/predict", json={"text": AI_TEXT})
     assert r.status_code == 200
     body = r.get_json()

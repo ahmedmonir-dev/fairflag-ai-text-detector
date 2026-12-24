@@ -82,6 +82,7 @@ def test_a_combined_model_gives_three_answers(monkeypatch):
         got[score] = inference_svm.predict_text("text")
     assert got[3.0][:2] == (1, "AI-generated") and got[3.0][3] > 0.5
     assert got[0.5][:2] == (None, "Not sure") and got[0.5][3] is None
+    assert 0.5 < got[0.5][4] < got[3.0][4]  # "not sure" still says which way it leans
     assert got[-3.0][:2] == (0, "Human-written") and got[-3.0][3] > 0.5
 
 
@@ -92,9 +93,9 @@ def test_missing_weights_say_how_to_go_back(tmp_path):
 
 
 def test_served_model_never_reverses_clear_examples():
-    pred, name, score, conf = inference_svm.predict_text(AI_TEXT)
+    pred, name, score, conf, prob_ai = inference_svm.predict_text(AI_TEXT)
     assert pred in (1, None) and name == inference_svm.LABELS[pred]
-    pred, name, score, conf = inference_svm.predict_text(HUMAN_TEXT)
+    pred, name, score, conf, prob_ai = inference_svm.predict_text(HUMAN_TEXT)
     assert pred in (0, None) and name == inference_svm.LABELS[pred]
 
 
