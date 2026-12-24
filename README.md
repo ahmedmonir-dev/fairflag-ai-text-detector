@@ -139,6 +139,7 @@ essays. See `research/RESULTS.md` for how this was found.
 ├── api_server.py                # Flask API
 ├── Dockerfile, render.yaml      # public server, see docs/hosting.md
 ├── hosting/load_test.py         # times a running server
+├── streamlit_app/               # the page for Streamlit Community Cloud, see docs/streamlit.md
 ├── cli_client.py                # command-line client
 ├── static/index.html            # web page (served by both the Worker and Flask)
 ├── tests/                       # pytest suite
@@ -204,6 +205,8 @@ free plan. It is not online yet. Steps, limits, measurements and rollback: `docs
 docker build -t detector .
 docker run --rm -p 8000:8000 --memory 512m detector      # http://localhost:8000
 ```
+
+There is also a Streamlit page with the same model, for Streamlit Community Cloud: `docs/streamlit.md`.
 
 ---
 

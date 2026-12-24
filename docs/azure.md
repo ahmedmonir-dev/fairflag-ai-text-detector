@@ -1,5 +1,7 @@
 # Hosting on Azure for Students
 
+**Paused on 24 December 2026:** Azure for Students did not accept our accounts.
+
 An always-on server on Azure App Service, plan **Basic B1 (Linux)**, paid from the student credit.
 Render (`docs/hosting.md`) stays as the free fallback. Checked on Microsoft's pages on 24 December 2026.
 

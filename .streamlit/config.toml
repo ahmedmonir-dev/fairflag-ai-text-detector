@@ -1,0 +1,14 @@
+[browser]
+gatherUsageStats = false
+
+[client]
+# Visitors get a short message instead of code and paths. The details are in the app's log.
+showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[theme]
+base = "dark"
+primaryColor = "#3b82f6"
+backgroundColor = "#0f172a"
+secondaryBackgroundColor = "#1e293b"
+textColor = "#e5e7eb"

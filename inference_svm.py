@@ -27,6 +27,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 MODELS_DIR = Path(os.environ.get("MODELS_DIR", PROJECT_ROOT / "artifacts" / "models"))
 LABELS = {1: "AI-generated", 0: "Human-written", None: "Not sure"}
 
+# Limits of every page and API that takes a text.
+MIN_TEXT_CHARS = 250
+MAX_TEXT_CHARS = 20_000  # about 3,000 words
+
 
 def load_version(version: str) -> ModelBundle | CombinedBundle:
     """Load a saved version, whichever kind of model it is."""

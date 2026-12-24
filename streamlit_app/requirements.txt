@@ -1,0 +1,9 @@
+# Streamlit Community Cloud installs this file, because it is next to the page, and not the
+# requirements.txt of the whole project. Same pins as requirements-serve.txt (a test checks it).
+streamlit==1.69.0
+scikit-learn==1.7.2
+numpy==2.3.5
+scipy==1.16.3
+joblib==1.5.2
+onnxruntime==1.32.0
+tokenizers==0.23.3

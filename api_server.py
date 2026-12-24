@@ -55,7 +55,7 @@ from pathlib import Path
 from flask import Flask, Response, g, jsonify, request, send_file
 from werkzeug.exceptions import HTTPException
 
-from inference_svm import model_info, predict_text
+from inference_svm import MAX_TEXT_CHARS, MIN_TEXT_CHARS, model_info, predict_text
 
 try:  # file locking across gunicorn worker processes (Linux/macOS)
     import fcntl
@@ -113,8 +113,6 @@ FEEDBACK_PATH = Path(os.environ.get("FEEDBACK_PATH", PROJECT_ROOT / "feedback_st
 
 FEEDBACK_ENABLED = os.environ.get("FEEDBACK_ENABLED", "true").lower() != "false"
 
-MIN_TEXT_CHARS = 250
-MAX_TEXT_CHARS = 20_000  # about 3,000 words
 app.config["MAX_CONTENT_LENGTH"] = 256 * 1024  # reject bodies over 256 KB
 
 _feedback_lock = threading.Lock()
